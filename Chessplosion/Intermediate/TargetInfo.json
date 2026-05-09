@@ -1,0 +1,14 @@
+{
+	"Targets": [
+		{
+			"Name": "Chessplosion",
+			"Path": "..\\Source\\Chessplosion.Target.cs",
+			"Type": "Game"
+		},
+		{
+			"Name": "ChessplosionEditor",
+			"Path": "..\\Source\\ChessplosionEditor.Target.cs",
+			"Type": "Editor"
+		}
+	]
+}
