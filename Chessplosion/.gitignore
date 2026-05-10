@@ -1,0 +1,20 @@
+# Visual Studio
+.vs/
+*.sln
+*.suo
+*.user
+*.VC.db
+
+# Unreal Generated
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+
+# Logs / Debug
+*.log
+*.pdb
+
+# Rider / VSCode
+.vscode/
+.idea/
