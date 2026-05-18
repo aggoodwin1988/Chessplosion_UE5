@@ -63214,6 +63214,15 @@
     <ClInclude Include="C:\Program Files\Epic Games\UE_5.7\Engine\Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Facades\PVBudVectorsFacade.h">
       <Filter>Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Facades</Filter>
     </ClInclude>
+    <ClInclude Include="C:\Program Files\Epic Games\UE_5.7\Engine\Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Facades\PVFoliageAttributesNames.h">
+      <Filter>Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Facades</Filter>
+    </ClInclude>
+    <ClCompile Include="C:\Program Files\Epic Games\UE_5.7\Engine\Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Facades\PVFoliageConditionFacade.cpp">
+      <Filter>Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Facades</Filter>
+    </ClCompile>
+    <ClInclude Include="C:\Program Files\Epic Games\UE_5.7\Engine\Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Facades\PVFoliageConditionFacade.h">
+      <Filter>Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Facades</Filter>
+    </ClInclude>
     <ClCompile Include="C:\Program Files\Epic Games\UE_5.7\Engine\Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Facades\PVFoliageFacade.cpp">
       <Filter>Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Facades</Filter>
     </ClCompile>
@@ -63247,6 +63256,12 @@
     <ClCompile Include="C:\Program Files\Epic Games\UE_5.7\Engine\Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Helpers\PVAnalyticsHelper.cpp">
       <Filter>Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Helpers</Filter>
     </ClCompile>
+    <ClCompile Include="C:\Program Files\Epic Games\UE_5.7\Engine\Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Helpers\PVFoliageJSONHelper.cpp">
+      <Filter>Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Helpers</Filter>
+    </ClCompile>
+    <ClInclude Include="C:\Program Files\Epic Games\UE_5.7\Engine\Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Helpers\PVFoliageJSONHelper.h">
+      <Filter>Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Helpers</Filter>
+    </ClInclude>
     <ClCompile Include="C:\Program Files\Epic Games\UE_5.7\Engine\Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Helpers\PVUtilities.cpp">
       <Filter>Plugins\Experimental\ProceduralVegetationEditor\Source\ProceduralVegetation\Private\Helpers</Filter>
     </ClCompile>
@@ -93172,6 +93187,33 @@
     <Filter Include="Plugins\Media\BinkMedia\Source\BinkMediaPlayerSDK\lib">
       <UniqueIdentifier>{F980EAAD-BBA9-3F9E-83FF-8429C1961E7D}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Plugins\Media\BinkMedia\Source\BinkMediaPlayerSDK\lib\android">
+      <UniqueIdentifier>{C23D0069-F7EC-3C80-A1E9-2F25A744AE9D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Plugins\Media\BinkMedia\Source\BinkMediaPlayerSDK\lib\android\arm64">
+      <UniqueIdentifier>{00D9B36E-5E1B-3596-B60A-DF5EC2C4C81D}</UniqueIdentifier>
+    </Filter>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Plugins\Media\BinkMedia\Source\BinkMediaPlayerSDK\lib\android\arm64\libBinkUnrealAndroid.a">
+      <Filter>Plugins\Media\BinkMedia\Source\BinkMediaPlayerSDK\lib\android\arm64</Filter>
+    </None>
+    <Filter Include="Plugins\Media\BinkMedia\Source\BinkMediaPlayerSDK\lib\android\armv7">
+      <UniqueIdentifier>{4C329AFF-BAC8-3E25-85D5-3FE5FBAED565}</UniqueIdentifier>
+    </Filter>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Plugins\Media\BinkMedia\Source\BinkMediaPlayerSDK\lib\android\armv7\libBinkUnrealAndroid.a">
+      <Filter>Plugins\Media\BinkMedia\Source\BinkMediaPlayerSDK\lib\android\armv7</Filter>
+    </None>
+    <Filter Include="Plugins\Media\BinkMedia\Source\BinkMediaPlayerSDK\lib\android\x64">
+      <UniqueIdentifier>{ACE593BB-EEC9-3E67-BC54-C2DEABEEB157}</UniqueIdentifier>
+    </Filter>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Plugins\Media\BinkMedia\Source\BinkMediaPlayerSDK\lib\android\x64\libBinkUnrealAndroid.a">
+      <Filter>Plugins\Media\BinkMedia\Source\BinkMediaPlayerSDK\lib\android\x64</Filter>
+    </None>
+    <Filter Include="Plugins\Media\BinkMedia\Source\BinkMediaPlayerSDK\lib\android\x86">
+      <UniqueIdentifier>{9A17F1A8-EFD3-3C68-86DB-6C30D32D8AAB}</UniqueIdentifier>
+    </Filter>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Plugins\Media\BinkMedia\Source\BinkMediaPlayerSDK\lib\android\x86\libBinkUnrealAndroid.a">
+      <Filter>Plugins\Media\BinkMedia\Source\BinkMediaPlayerSDK\lib\android\x86</Filter>
+    </None>
     <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Plugins\Media\BinkMedia\Source\BinkMediaPlayerSDK\lib\BinkUnrealLinux.a">
       <Filter>Plugins\Media\BinkMedia\Source\BinkMediaPlayerSDK\lib</Filter>
     </None>
@@ -285895,6 +285937,45 @@
     <Filter Include="Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib">
       <UniqueIdentifier>{310ED3AD-4D4C-3160-A22F-85D574BAF3BB}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android">
+      <UniqueIdentifier>{E0C6FEF7-F517-348B-A461-A6D23BEDB381}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\arm64-v8a">
+      <UniqueIdentifier>{957A14B6-5155-37E6-BC82-AD41C5D7C623}</UniqueIdentifier>
+    </Filter>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\arm64-v8a\liboo2coreandroid.a">
+      <Filter>Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\arm64-v8a</Filter>
+    </None>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\arm64-v8a\liboo2coreandroid_dbg.a">
+      <Filter>Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\arm64-v8a</Filter>
+    </None>
+    <Filter Include="Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\armeabi-v7a">
+      <UniqueIdentifier>{549C702D-26B9-30C6-BFF0-996871F30322}</UniqueIdentifier>
+    </Filter>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\armeabi-v7a\liboo2coreandroid.a">
+      <Filter>Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\armeabi-v7a</Filter>
+    </None>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\armeabi-v7a\liboo2coreandroid_dbg.a">
+      <Filter>Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\armeabi-v7a</Filter>
+    </None>
+    <Filter Include="Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\x86">
+      <UniqueIdentifier>{0461FA08-C5D0-3896-B3F4-58B69A72DFD6}</UniqueIdentifier>
+    </Filter>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\x86\liboo2coreandroid.a">
+      <Filter>Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\x86</Filter>
+    </None>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\x86\liboo2coreandroid_dbg.a">
+      <Filter>Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\x86</Filter>
+    </None>
+    <Filter Include="Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\x86_64">
+      <UniqueIdentifier>{D872D5DA-56EB-3835-9711-6F2B1650587E}</UniqueIdentifier>
+    </Filter>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\x86_64\liboo2coreandroid.a">
+      <Filter>Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\x86_64</Filter>
+    </None>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\x86_64\liboo2coreandroid_dbg.a">
+      <Filter>Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Android\x86_64</Filter>
+    </None>
     <Filter Include="Source\Runtime\OodleDataCompression\Sdks\2.9.13\lib\Linux">
       <UniqueIdentifier>{08D2ACA7-C8A6-3B39-B94B-E82670E7604D}</UniqueIdentifier>
     </Filter>
@@ -285952,6 +286033,45 @@
     <Filter Include="Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib">
       <UniqueIdentifier>{113E4773-0771-3D4A-A34F-C0161483B1AA}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android">
+      <UniqueIdentifier>{7A413315-248B-3314-86F1-FE19F3E12435}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\arm64-v8a">
+      <UniqueIdentifier>{28D6C9DA-FF9D-32FF-9B7D-D666CE91783C}</UniqueIdentifier>
+    </Filter>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\arm64-v8a\liboo2coreandroid.a">
+      <Filter>Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\arm64-v8a</Filter>
+    </None>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\arm64-v8a\liboo2coreandroid_dbg.a">
+      <Filter>Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\arm64-v8a</Filter>
+    </None>
+    <Filter Include="Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\armeabi-v7a">
+      <UniqueIdentifier>{AEC67D26-9F02-32B4-8FC3-728334BA85CC}</UniqueIdentifier>
+    </Filter>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\armeabi-v7a\liboo2coreandroid.a">
+      <Filter>Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\armeabi-v7a</Filter>
+    </None>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\armeabi-v7a\liboo2coreandroid_dbg.a">
+      <Filter>Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\armeabi-v7a</Filter>
+    </None>
+    <Filter Include="Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\x86">
+      <UniqueIdentifier>{94860FCD-FA3C-32E6-A824-093E7DF1E357}</UniqueIdentifier>
+    </Filter>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\x86\liboo2coreandroid.a">
+      <Filter>Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\x86</Filter>
+    </None>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\x86\liboo2coreandroid_dbg.a">
+      <Filter>Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\x86</Filter>
+    </None>
+    <Filter Include="Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\x86_64">
+      <UniqueIdentifier>{2D6F3423-7828-3DA3-BBFE-6A3A5A64D3D5}</UniqueIdentifier>
+    </Filter>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\x86_64\liboo2coreandroid.a">
+      <Filter>Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\x86_64</Filter>
+    </None>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\x86_64\liboo2coreandroid_dbg.a">
+      <Filter>Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Android\x86_64</Filter>
+    </None>
     <Filter Include="Source\Runtime\OodleDataCompression\Sdks\2.9.14\lib\Linux">
       <UniqueIdentifier>{9756B2CE-A553-336D-B962-C29236C93CD4}</UniqueIdentifier>
     </Filter>
@@ -299409,6 +299529,57 @@
     </None>
     <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\ThirdParty\AMD\Amf\Amf.Build.cs">
       <Filter>Source\ThirdParty\AMD\Amf</Filter>
+    </None>
+    <Filter Include="Source\ThirdParty\Android">
+      <UniqueIdentifier>{B804C819-37C9-3E8D-9581-9F2CB3E02FBD}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source\ThirdParty\Android\cxa_demangle">
+      <UniqueIdentifier>{E96D1160-A9A2-3828-B091-4BA99149848D}</UniqueIdentifier>
+    </Filter>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\ThirdParty\Android\cxa_demangle\AndroidOpenSourceProject.tps">
+      <Filter>Source\ThirdParty\Android\cxa_demangle</Filter>
+    </None>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\ThirdParty\Android\cxa_demangle\cxademangle.Build.cs">
+      <Filter>Source\ThirdParty\Android\cxa_demangle</Filter>
+    </None>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\ThirdParty\Android\cxa_demangle\cxademangle.tps">
+      <Filter>Source\ThirdParty\Android\cxa_demangle</Filter>
+    </None>
+    <Filter Include="Source\ThirdParty\Android\detex">
+      <UniqueIdentifier>{1F49FFD2-C7A1-3DD9-B939-89C67CE1E3FD}</UniqueIdentifier>
+    </Filter>
+    <ClCompile Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\ThirdParty\Android\detex\AndroidETC.cpp">
+      <Filter>Source\ThirdParty\Android\detex</Filter>
+    </ClCompile>
+    <ClInclude Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\ThirdParty\Android\detex\AndroidETC.h">
+      <Filter>Source\ThirdParty\Android\detex</Filter>
+    </ClInclude>
+    <ClCompile Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\ThirdParty\Android\detex\AndroidETCConvert.cpp">
+      <Filter>Source\ThirdParty\Android\detex</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\ThirdParty\Android\detex\AndroidETCHalfFloat.cpp">
+      <Filter>Source\ThirdParty\Android\detex</Filter>
+    </ClCompile>
+    <ClInclude Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\ThirdParty\Android\detex\AndroidETCInternal.h">
+      <Filter>Source\ThirdParty\Android\detex</Filter>
+    </ClInclude>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\ThirdParty\Android\detex\detex.Build.cs">
+      <Filter>Source\ThirdParty\Android\detex</Filter>
+    </None>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\ThirdParty\Android\detex\detex.tps">
+      <Filter>Source\ThirdParty\Android\detex</Filter>
+    </None>
+    <Filter Include="Source\ThirdParty\Android\libunwind">
+      <UniqueIdentifier>{47419195-A588-3075-8B03-FF6F65CE9C87}</UniqueIdentifier>
+    </Filter>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\ThirdParty\Android\libunwind\libunwind.Build.cs">
+      <Filter>Source\ThirdParty\Android\libunwind</Filter>
+    </None>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\ThirdParty\Android\libunwind\libunwind.tps">
+      <Filter>Source\ThirdParty\Android\libunwind</Filter>
+    </None>
+    <None Include="C:\Program Files\Epic Games\UE_5.7\Engine\Source\ThirdParty\Android\libunwind\ReadMe.txt">
+      <Filter>Source\ThirdParty\Android\libunwind</Filter>
     </None>
     <Filter Include="Source\ThirdParty\Apple">
       <UniqueIdentifier>{8520B5F3-A74D-3730-BBAD-FE00BE134563}</UniqueIdentifier>
