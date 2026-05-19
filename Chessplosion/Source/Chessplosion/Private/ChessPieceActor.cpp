@@ -1,10 +1,10 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 
-#include "AChessPieceActor.h"
+#include "ChessPieceActor.h"
 
 // Sets default values
-AAChessPieceActor::AAChessPieceActor()
+AChessPieceActor::AChessPieceActor()
 {
  	// Set this actor to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
 	PrimaryActorTick.bCanEverTick = true;
@@ -12,14 +12,14 @@ AAChessPieceActor::AAChessPieceActor()
 }
 
 // Called when the game starts or when spawned
-void AAChessPieceActor::BeginPlay()
+void AChessPieceActor::BeginPlay()
 {
 	Super::BeginPlay();
 	
 }
 
 // Called every frame
-void AAChessPieceActor::Tick(float DeltaTime)
+void AChessPieceActor::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 

@@ -19,8 +19,8 @@ UENUM(BlueprintType)
 enum class EPlayerColor : uint8
 {
 	None	UMETA(DisplayName = "None"),
-	White	UMETA(DisplayName = "White"),
-	Black	UMETA(DisplayName = "Black")
+	Black	UMETA(DisplayName = "Black"),
+	White	UMETA(DisplayName = "White")
 };
 
 UENUM(BlueprintType)

@@ -41,6 +41,35 @@ public:
 };
 
 USTRUCT(BlueprintType)
+struct FChessPieceState 
+{
+	GENERATED_BODY()
+
+public:
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece")
+	int32 PieceId = INDEX_NONE;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece")
+	EPieceType PieceType = EPieceType::None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece")
+	EPlayerColor PlayerColor = EPlayerColor::None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece")
+	FBoardCoordinate Coordinate;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece")
+	int32 CurrentHealth = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece")
+	bool bHasMoved = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece")
+	bool bIsAlive = true;
+};
+
+USTRUCT(BlueprintType)
 struct FChessMove
 {
 	GENERATED_BODY()

@@ -4,16 +4,16 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "AChessPieceActor.generated.h"
+#include "BoardManager.generated.h"
 
 UCLASS()
-class CHESSPLOSION_API AAChessPieceActor : public AActor
+class CHESSPLOSION_API ABoardManager : public AActor
 {
 	GENERATED_BODY()
 	
 public:	
 	// Sets default values for this actor's properties
-	AAChessPieceActor();
+	ABoardManager();
 
 protected:
 	// Called when the game starts or when spawned
