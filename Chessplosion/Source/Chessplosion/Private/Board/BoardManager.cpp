@@ -7,7 +7,7 @@
 ABoardManager::ABoardManager()
 {
  	// Set this actor to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
-	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bCanEverTick = false;
 
 }
 
@@ -15,13 +15,186 @@ ABoardManager::ABoardManager()
 void ABoardManager::BeginPlay()
 {
 	Super::BeginPlay();
-	
+
+	// Initialize board
+	if (!bBoardInitialized) InitializeBoard();
+
 }
 
-// Called every frame
-void ABoardManager::Tick(float DeltaTime)
+void ABoardManager::InitializeBoard()
 {
-	Super::Tick(DeltaTime);
 
+	Tiles.Empty();
+	Tiles.Reserve(BoardWidth * BoardHeight);
+
+	// For height and width
+	for (int32 Y = 0; Y < BoardHeight; ++Y)
+	{
+		for (int32 X = 0; X < BoardWidth; ++X)
+		{
+			// Fill each tile w/ base data
+			FBoardTileData TileData;
+			TileData.Coordinate = FBoardCoordinate(X, Y);
+			TileData.OccupyingPieceID = INDEX_NONE;
+			TileData.bIsOccupied = false;
+			TileData.bIsDarkTile = ((X + Y) % 2 == 0);
+
+			// Add tile to board
+			Tiles.Add(TileData);
+		}
+	}
+
+	// Set board initialized to true
+	bBoardInitialized = true;
+
+	ValidateBoardState();
 }
 
+bool ABoardManager::IsInBounds(const FBoardCoordinate& Coordinate) const
+{
+	return Coordinate.X >= 0
+		&& Coordinate.X < BoardWidth
+		&& Coordinate.Y >= 0
+		&& Coordinate.Y < BoardHeight;
+}
+
+// Cannot expose struct as pointers, so this:
+bool ABoardManager::GetTileData(const FBoardCoordinate& Coordinate, FBoardTileData& OutTileData) const
+{
+	const FBoardTileData* Tile = GetTile(Coordinate);
+
+	if (Tile == nullptr) return false;
+
+	OutTileData = *Tile;
+
+	return true;
+}
+
+int32 ABoardManager::GetTileIndex(const FBoardCoordinate& Coordinate) const
+{
+	if (!IsInBounds(Coordinate)) return INDEX_NONE;
+
+	return Coordinate.Y * BoardWidth + Coordinate.X;
+}
+
+// Read-Only GetTile
+const FBoardTileData* ABoardManager::GetTile(const FBoardCoordinate& Coordinate) const
+{
+	const int32 TileIndex = GetTileIndex(Coordinate);
+
+	if (!Tiles.IsValidIndex(TileIndex)) return nullptr;
+
+	return &Tiles[TileIndex];
+}
+
+// Writeable GetTile
+FBoardTileData* ABoardManager::GetMutableTile(const FBoardCoordinate& Coordinate)
+{
+	const int32 TileIndex = GetTileIndex(Coordinate);
+
+	if(!Tiles.IsValidIndex(TileIndex)) return nullptr;
+
+	return &Tiles[TileIndex];
+}
+
+bool ABoardManager::IsTileOccupied(const FBoardCoordinate& Coordinate) const
+{
+	// Identify the tile via pointer to current coordinate
+	const FBoardTileData* Tile = GetTile(Coordinate);
+
+	// Return the status of the occupied bool so long as the tile isn't null
+	return Tile != nullptr && Tile->bIsOccupied;
+}
+
+int32 ABoardManager::GetOccupyingPieceId(const FBoardCoordinate& Coordinate) const
+{
+	// Identify the tile via pointer to current coordinate
+	const FBoardTileData* Tile = GetTile(Coordinate);
+
+	// if there isn't one, mark it index none
+	if (Tile == nullptr) return INDEX_NONE;
+
+	// Return the PieceID of the occupying piece
+	return Tile->OccupyingPieceID;
+}
+
+bool ABoardManager::PlacePiece(int32 PieceID, const FBoardCoordinate& Coordinate)
+{
+	if (PieceID == INDEX_NONE) return false;
+
+	// Identify tile to write via writeable helper, store
+	FBoardTileData* TargetTile = GetMutableTile(Coordinate);
+
+	// If tile is empty or occupied, mark can't place here
+	if (TargetTile == nullptr || TargetTile->bIsOccupied) return false;
+
+	// If tile can accept piece, set occupancy & return true
+	InternalSetOccupancy(Coordinate, PieceID);
+
+	return true;
+}
+
+// Move only to empty tile <--- Recheck for layer RuleSystem attack/move validation
+bool ABoardManager::MovePiece(const FBoardCoordinate& From, const FBoardCoordinate& To)
+{
+	// Assign pointers to the origin and destination tiles based on passed values
+	FBoardTileData* FromTile = GetMutableTile(From);
+	FBoardTileData* ToTile = GetMutableTile(To);
+
+	// Movement rules/checks
+	if (FromTile == nullptr || ToTile == nullptr) return false;
+
+	if (!FromTile->bIsOccupied) return false;
+
+	if (ToTile->bIsOccupied) return false;
+
+	// Assign that piece's ID to the tile
+	const int32 MovingPieceID = FromTile->OccupyingPieceID;
+
+	// Set internal occupancies of tiles
+	InternalSetOccupancy(From, INDEX_NONE);
+	InternalSetOccupancy(To, MovingPieceID);
+
+	return true;
+}
+
+bool ABoardManager::RemovePiece(const FBoardCoordinate& Coordinate)
+{
+	// Identify the piece to be removed
+	FBoardTileData* Tile = GetMutableTile(Coordinate);
+
+	if (Tile == nullptr || !Tile->bIsOccupied) return false;
+
+	InternalSetOccupancy(Coordinate, INDEX_NONE);
+
+	return true;
+}
+
+void ABoardManager::ClearBoard()
+{
+	for (FBoardTileData& Tile : Tiles)
+	{
+		Tile.OccupyingPieceID = INDEX_NONE;
+		Tile.bIsOccupied = false;
+	}
+}
+
+void ABoardManager::ValidateBoardState() const
+{
+	ensureMsgf(
+		Tiles.Num() == BoardWidth * BoardHeight,
+		TEXT("BoardManager tile count mismatch. Expected %d, got %d."),
+		BoardWidth * BoardHeight,
+		Tiles.Num()
+	);
+}
+
+void ABoardManager::InternalSetOccupancy(const FBoardCoordinate& Coordinate, int32 PieceID)
+{
+	FBoardTileData* Tile = GetMutableTile(Coordinate);
+
+	if (Tile == nullptr) return;
+
+	Tile->OccupyingPieceID = PieceID;
+	Tile->bIsOccupied = PieceID != INDEX_NONE;
+}
