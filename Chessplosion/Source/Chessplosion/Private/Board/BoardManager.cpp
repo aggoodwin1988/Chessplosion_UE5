@@ -3,11 +3,11 @@
 
 #include "Board/BoardManager.h"
 
+#include "Board/BoardTileActor.h"
+
 // Sets default values
 ABoardManager::ABoardManager()
 {
- 	// Set this actor to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
-	PrimaryActorTick.bCanEverTick = false;
 
 }
 
@@ -18,6 +18,8 @@ void ABoardManager::BeginPlay()
 
 	// Initialize board
 	if (!bBoardInitialized) InitializeBoard();
+
+	SpawnVisualBoard();
 
 }
 
@@ -49,6 +51,72 @@ void ABoardManager::InitializeBoard()
 
 	ValidateBoardState();
 }
+
+void ABoardManager::SpawnVisualBoard()
+{
+	if (!TileActorClass)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: TileActorClass not assigned."));
+		return;
+	}
+
+	if (Tiles.Num() == 0)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: Cannot spawn visual board because Tiles array is empty."));
+		return;
+	}
+
+	TileActors.Empty();
+	TileActors.Reserve(Tiles.Num());
+
+	UWorld* World = GetWorld();
+
+	if (!World) return;
+
+	for (const FBoardTileData& TileData : Tiles)
+	{
+		// convert tile coordinate to world position
+		const FVector SpawnLocation = BoardToWorld(TileData.Coordinate);
+		const FRotator SpawnRotation = FRotator::ZeroRotator;
+
+		// spawn ABoardTileActor at that position
+		ABoardTileActor* SpawnedTile = World->SpawnActor<ABoardTileActor>(
+			TileActorClass,
+			SpawnLocation,
+			SpawnRotation
+		);
+
+		if (!SpawnedTile)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("BoardManager: Failed to spawn tile at coordinate X=%d Y=%d."),
+				TileData.Coordinate.X,
+				TileData.Coordinate.Y
+			);
+
+			continue;
+		}
+
+		// initialize tile actor using coordinate & dark/light
+		SpawnedTile->InitializeTile(
+			TileData.Coordinate,
+			TileData.bIsDarkTile
+		);
+
+		// add tile actor to TileActors
+		TileActors.Add(SpawnedTile);
+	}
+}
+
+FVector ABoardManager::BoardToWorld(const FBoardCoordinate& Coordinate) const
+{
+	return GetActorLocation() + FVector(
+	Coordinate.X * TileSize,
+		0.0f,
+		Coordinate.Y * TileSize
+	);
+}
+
+
 
 bool ABoardManager::IsInBounds(const FBoardCoordinate& Coordinate) const
 {

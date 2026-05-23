@@ -6,22 +6,74 @@
 // Sets default values
 ABoardTileActor::ABoardTileActor()
 {
- 	// Set this actor to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
-	PrimaryActorTick.bCanEverTick = true;
+	// Create paper SpriteComponent
+	SpriteComponent = CreateDefaultSubobject<UPaperSpriteComponent>(TEXT("SpriteComponent"));
+
+	// Set SpriteComponent as RootComponent
+	SetRootComponent(SpriteComponent);
 
 }
+
+void ABoardTileActor::InitializeTile(const FBoardCoordinate& InCoordinate, bool bInIsDarkTile)
+{
+	BoardCoordinate = InCoordinate;
+	bIsDarkTile = bInIsDarkTile;
+
+	// Apply normal visual
+	ApplyNormalVisual();
+}
+
+FBoardCoordinate ABoardTileActor::GetBoardCoordinate() const
+{
+	// Return coordinate
+	return BoardCoordinate;
+}
+
+void ABoardTileActor::SetSelectedHighlight()
+{
+	// if sprite component exists
+	if (!SpriteComponent) return;
+
+	// set sprite color to specific highlight color
+	SpriteComponent->SetSpriteColor(SelectedHighlightColor);
+}
+
+void ABoardTileActor::SetLegalHighlight()
+{
+	if (!SpriteComponent) return;
+
+	SpriteComponent->SetSpriteColor(LegalHighlightColor);
+}
+
+void ABoardTileActor::SetAttackHighlight()
+{
+	if (!SpriteComponent) return;
+
+	SpriteComponent->SetSpriteColor(AttackHighlightColor);
+}
+
+
 
 // Called when the game starts or when spawned
 void ABoardTileActor::BeginPlay()
 {
 	Super::BeginPlay();
-	
 }
 
-// Called every frame
-void ABoardTileActor::Tick(float DeltaTime)
+void ABoardTileActor::ApplyNormalVisual()
 {
-	Super::Tick(DeltaTime);
+	// Verify SpriteComponent
+	if (!SpriteComponent) return;
 
+	// Select bw colors based on parameters
+	const FLinearColor TargetColor = bIsDarkTile ? DarkTileColor : LightTileColor;
+
+	// Set sprite color
+	SpriteComponent->SetSpriteColor(TargetColor);
 }
 
+void ABoardTileActor::ClearHighlight()
+{
+	// Restore normal visual
+	ApplyNormalVisual();
+}

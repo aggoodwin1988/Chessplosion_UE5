@@ -5,6 +5,8 @@
 #include "Board/BoardTypes.h"
 #include "BoardManager.generated.h"
 
+class ABoardTileActor;
+
 UCLASS()
 class CHESSPLOSION_API ABoardManager : public AActor
 {
@@ -12,6 +14,8 @@ class CHESSPLOSION_API ABoardManager : public AActor
 
 public:
 	ABoardManager();
+
+	// BOARD
 
 	UFUNCTION(BlueprintCallable, Category = "Board")
 	void InitializeBoard();
@@ -21,8 +25,6 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Board")
 	bool GetTileData(const FBoardCoordinate& Coordinate, FBoardTileData& OutTileData) const;
-
-
 
 	UFUNCTION(BlueprintPure, Category = "Board")
 	bool IsTileOccupied(const FBoardCoordinate& Coordinate) const;
@@ -38,6 +40,23 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Board")
 	bool RemovePiece(const FBoardCoordinate& Coordinate);
+
+	// BOARD | VISUALS
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Visuals")
+	TSubclassOf<ABoardTileActor> TileActorClass;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Visuals")
+	float TileSize = 100.0f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Board|Visuals")
+	TArray<TObjectPtr<ABoardTileActor>> TileActors;
+
+	UFUNCTION(BlueprintCallable, Category = "Board|Visuals")
+	void SpawnVisualBoard();
+
+	UFUNCTION(BlueprintPure, Category = "Board|Coordinates")
+	FVector BoardToWorld(const FBoardCoordinate& Coordinate) const;
 
 protected:
 	virtual void BeginPlay() override;
