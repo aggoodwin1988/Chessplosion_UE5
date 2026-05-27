@@ -7,9 +7,6 @@
 #include "Core/ChessEnums.h"
 #include "ChessPieceDefinition.generated.h"
 
-/**
- * 
- */
 
 class UPaperFlipbook;
 
