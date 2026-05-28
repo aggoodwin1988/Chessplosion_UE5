@@ -38,3 +38,12 @@ enum class EMatchState : uint8
 	Paused				UMETA(DisplayName = "Paused"),
 	GameOver			UMETA(DisplayName = "Game Over")
 };
+
+UENUM(BlueprintType)
+enum class EDifficultyLevel : uint8
+{
+	None UMETA(DisplayName = "None"),
+	Troop UMETA(DisplayName = "Troop"),
+	Leader UMETA(DisplayName = "Leader"),
+	General UMETA(DisplayName = "General"),
+};
