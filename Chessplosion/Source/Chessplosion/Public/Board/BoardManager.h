@@ -1,3 +1,5 @@
+// Owns the authoritative board model, coordinate mapping, occupancy tracking, and approved board-state changes.
+
 #pragma once
 
 #include "CoreMinimal.h"

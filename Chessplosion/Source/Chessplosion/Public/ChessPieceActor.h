@@ -1,5 +1,4 @@
-// Should store only what it needs to identify itself and present visuals
-// Members like PieceID & FlipbookComponent are mirrors, not athoritative
+// Display and animate a piece actor based on authoritative state pushed from ABoardManager.
 
 #pragma once
 
@@ -18,30 +17,54 @@ public:
 	// Sets default values for this actor's properties
 	AChessPieceActor();
 
-	// DATA MIRRORED FROM UChessPieceDefinition
+	// ***************
+	// CORE REFERENCES
+	// ***************
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Piece")
 	int32 PieceID = INDEX_NONE;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Piece")
 	TObjectPtr<UChessPieceDefinition> PieceDefinition = nullptr;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Piece|Visual")
-	TObjectPtr<UPaperFlipbook> FlipbookComponent = nullptr;
+	// *****************
+	// VISUAL COMPONENTS
+	// *****************
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Piece|Components")
+	TObjectPtr<UPaperFlipbookComponent> FlipbookComponent = nullptr;
+
+	// *********************
+	// DISPLAY STATE MIRRORS
+	// *********************
+	// 
+	// ABoardManager updates these thru sync fxns
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Piece|Display")
+	EPlayerColor DisplayPlayerColor = EPlayerColor::None;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Piece|Display")
+	FBoardCoordinate DisplayCoordinate;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Piece|Display")
+	int32 DisplayCurrentHealth = 0;
+
 
 	// FUNCTIONS FOR RECEIVING STATE DATA FROM AUTHORITIES
 
 	void InitializePieceActor(
 		int32 InPieceID,
-		UChessPieceDefinition* InDefinition,
+		UChessPieceDefinition* InPIeceDefinition,
 		const FChessPieceState& InitialState
 	);
 
-	void SyncFromPieceState(const FChessPieceState& State);
+	void SyncFromPieceState(const FChessPieceState& PieceState);
 
 	void PlayIdleVisual();
 	void PlayMoveVisual();
 	void PlayAttackVisual();
 	void PlayDeathVisual();
+
 	void SetSelectedVisual(bool bIsSelected);
 
 protected:
