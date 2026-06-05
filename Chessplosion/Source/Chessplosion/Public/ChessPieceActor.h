@@ -8,6 +8,8 @@
 #include "Data/ChessPieceDefinition.h"
 #include "ChessPieceActor.generated.h"
 
+class UPaperFlipbookComponent;
+
 UCLASS()
 class CHESSPLOSION_API AChessPieceActor : public AActor
 {

@@ -103,7 +103,7 @@ bool ABoardManager::IsTileOccupied(const FBoardCoordinate& Coordinate) const
 	return Tile != nullptr && Tile->bIsOccupied;
 }
 
-int32 ABoardManager::GetOccupyingPieceId(const FBoardCoordinate& Coordinate) const
+int32 ABoardManager::GetOccupyingPieceID(const FBoardCoordinate& Coordinate) const
 {
 	// Identify the tile via pointer to current coordinate
 	const FBoardTileData* Tile = GetTile(Coordinate);
@@ -138,7 +138,7 @@ bool ABoardManager::GetPieceState(int32 PieceID, FChessPieceState& OutPieceState
 {
 	const FChessPieceState* FoundState = PieceStatesByID.Find(PieceID);
 
-	if(FoundState == nullptr) return false;
+	if (FoundState == nullptr) return false;
 
 	OutPieceState = *FoundState;
 	return true;
@@ -148,7 +148,7 @@ bool ABoardManager::GetPieceStateAtCoordinate(const FBoardCoordinate& Coordinate
 {
 	const int32 PieceID = GetOccupyingPieceID(Coordinate);
 
-	if(PieceID == INDEX_NONE) return false;
+	if (PieceID == INDEX_NONE) return false;
 
 	return GetPieceState(PieceID, OutPieceState);
 }
@@ -158,7 +158,7 @@ AChessPieceActor* ABoardManager::GetPieceActor(int32 PieceID) const
 	const TObjectPtr<AChessPieceActor>* FoundActor = PieceActorsByID.Find(PieceID);
 
 	if (FoundActor == nullptr) return nullptr;
-	
+
 	return FoundActor->Get();
 }
 
@@ -166,7 +166,7 @@ UChessPieceDefinition* ABoardManager::GetPieceDefinition(int32 PieceID) const
 {
 	const TObjectPtr<UChessPieceDefinition>* FoundDefinition = PieceDefinitionsByID.Find(PieceID);
 
-	if(FoundDefinition == nullptr) return nullptr;
+	if (FoundDefinition == nullptr) return nullptr;
 
 	return FoundDefinition->Get();
 }
@@ -176,10 +176,10 @@ UChessPieceDefinition* ABoardManager::GetPieceDefinition(int32 PieceID) const
 // ************************
 
 bool ABoardManager::SpawnPiece(
-	UChessPieceDefinition* PieceDefinition, 
-	EPlayerColor PlayerColor, 
-	const FBoardCoordinate& Coordinate, 
-	int32& OutPieceId)
+	UChessPieceDefinition* PieceDefinition,
+	EPlayerColor PlayerColor,
+	const FBoardCoordinate& Coordinate,
+	int32& OutPieceID)
 {
 	OutPieceID = INDEX_NONE;
 
@@ -206,8 +206,8 @@ bool ABoardManager::SpawnPiece(
 	if (!IsInBounds(Coordinate))
 	{
 		UE_LOG(
-			LogTemp, 
-			Warning, 
+			LogTemp,
+			Warning,
 			TEXT("BoardManager: SpawnPiece failed. Coordinate is out of bounds. X=%d Y=%d."),
 			Coordinate.X, Coordinate.Y
 		);
@@ -301,7 +301,7 @@ bool ABoardManager::RemovePieceByID(int32 PieceID)
 {
 	FChessPieceState* PieceState = PieceStatesByID.Find(PieceID);
 
-	if(PieceState == nullptr) return false;
+	if (PieceState == nullptr) return false;
 
 	const FBoardCoordinate Coordinate = PieceState->Coordinate;
 
@@ -382,7 +382,7 @@ bool ABoardManager::MovePieceByID(int32 PieceID, const FBoardCoordinate& TargetC
 			TargetCoordinate.X,
 			TargetCoordinate.Y
 		);
-		
+
 		return false;
 	}
 
@@ -411,7 +411,7 @@ bool ABoardManager::MovePieceByID(int32 PieceID, const FBoardCoordinate& TargetC
 			Warning,
 			TEXT("BoardManager: MovePieceByID failed. Piece registry and board registry are out of sync for PieceID=%d."),
 			PieceID
-			);
+		);
 
 		return false;
 	}
@@ -434,7 +434,7 @@ bool ABoardManager::MovePiece(const FBoardCoordinate& From, const FBoardCoordina
 {
 	const int32 MovingPieceID = GetOccupyingPieceID(From);
 
-	if (MovingPieceID = INDEX_NONE) return false;
+	if (MovingPieceID == INDEX_NONE) return false;
 
 	return MovePieceByID(MovingPieceID, To);
 }
@@ -490,8 +490,8 @@ void ABoardManager::SpawnVisualBoard()
 		if (!IsValid(SpawnedTile))
 		{
 			UE_LOG(
-				LogTemp, 
-				Warning, 
+				LogTemp,
+				Warning,
 				TEXT("BoardManager: Failed to spawn tile at coordinate X=%d Y=%d."),
 				TileData.Coordinate.X,
 				TileData.Coordinate.Y
@@ -569,9 +569,9 @@ int32 ABoardManager::GeneratePieceID()
 
 bool ABoardManager::SyncPieceActorToState(int32 PieceID)
 {
-	const FChessPieceActor* PieceState = PieceStatesByID.Find(PieceID);
+	const FChessPieceState* PieceState = PieceStatesByID.Find(PieceID);
 
-	if(PieceState == nullptr) return false;
+	if (PieceState == nullptr) return false;
 
 	AChessPieceActor* PieceActor = GetPieceActor(PieceID);
 
@@ -632,20 +632,25 @@ void ABoardManager::ValidateBoardState() const
 			);
 
 			continue;
-
-			ensureMsgf(
-				Tile.OccupyingPieceID != INDEX_NONE,
-				TEXT("BoardManager invalid tile state. Tile marked occupied but PieceID is INDEX_NONE.")
-			);
-
-			OccupiedPieceIDs.Add(Tile.OccupyingPieceID);
-
-			ensureMsgf(
-				PieceStatesByID.Contains(Tile.OccupyingPieceID),
-				TEXT("BoardManager invalid state. Tile references PieceID=%d, but no runtime piece state exists."),
-				Tile.OccupyingPieceID
-			);
 		}
+
+		ensureMsgf(
+			Tile.OccupyingPieceID != INDEX_NONE,
+			TEXT("BoardManager invalid tile state. Tile marked occupied but PieceID is INDEX_NONE.")
+		);
+
+		ensureMsgf(
+			!OccupiedPieceIDs.Contains(Tile.OccupyingPieceID),
+			TEXT("BoardManager invalid state. PieceID=%d appears on more than one tile."),
+			Tile.OccupyingPieceID
+		);
+
+		OccupiedPieceIDs.Add(Tile.OccupyingPieceID);
+
+		ensureMsgf(
+			PieceStatesByID.Contains(Tile.OccupyingPieceID),
+			TEXT("BoardManager invalid state. Tile references PieceID=%d, but no runtime piece state exists."),
+			Tile.OccupyingPieceID
+		);
 	}
 }
-

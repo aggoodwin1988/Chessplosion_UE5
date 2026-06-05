@@ -48,7 +48,7 @@ struct FChessPieceState
 public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece")
-	int32 PieceId = INDEX_NONE;
+	int32 PieceID = INDEX_NONE;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece")
 	EPieceType PieceType = EPieceType::None;
@@ -83,10 +83,10 @@ public:
 	FBoardCoordinate To;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Move")
-	int32 MovingPieceId = INDEX_NONE;
+	int32 MovingPieceID = INDEX_NONE;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Move")
-	int32 TargetPieceId = INDEX_NONE;
+	int32 TargetPieceID = INDEX_NONE;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Move")
 	bool bIsAttack = false;
@@ -120,10 +120,10 @@ struct FCombatResult
 public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat Result")
-	int32 AttackerPieceId = INDEX_NONE;
+	int32 AttackerPieceID = INDEX_NONE;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat Result")
-	int32 DefenderPieceId = INDEX_NONE;
+	int32 DefenderPieceID = INDEX_NONE;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat Result")
 	int32 DirectDamageDealt = 0;
@@ -135,5 +135,5 @@ public:
 	bool bExplosionTriggered = false;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat Result")
-	TArray<int32> ExplosionAffectedPieceIds;
+	TArray<int32> ExplosionAffectedPieceIDs;
 };

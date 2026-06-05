@@ -44,7 +44,7 @@ public:
 	bool IsTileOccupied(const FBoardCoordinate& Coordinate) const;
 
 	UFUNCTION(BlueprintPure, Category = "Board|Queries")
-	int32 GetOccupyingPieceId(const FBoardCoordinate& Coordinate) const;
+	int32 GetOccupyingPieceID(const FBoardCoordinate& Coordinate) const;
 
 	UFUNCTION(BlueprintPure, Category = "Board|Queries")
 	FVector BoardToWorld(const FBoardCoordinate& Coordinate) const;
@@ -74,7 +74,7 @@ public:
 		UChessPieceDefinition* PieceDefinition,
 		EPlayerColor PlayerColor,
 		const FBoardCoordinate& Coordinate,
-		int32& OutPieceId
+		int32& OutPieceID
 	);
 
 	UFUNCTION(BlueprintCallable, Category = "Board|Pieces")
@@ -152,7 +152,7 @@ protected:
 	// **********************
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Board|Pieces")
-	TMap<int32, FChessPieceState> PieceStateByID;
+	TMap<int32, FChessPieceState> PieceStatesByID;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Board|Pieces")
 	TMap<int32, TObjectPtr<AChessPieceActor>> PieceActorsByID;
