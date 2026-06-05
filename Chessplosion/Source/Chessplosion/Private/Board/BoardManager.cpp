@@ -325,18 +325,6 @@ bool ABoardManager::RemovePieceByID(int32 PieceID)
 	return true;
 }
 
-bool ABoardManager::RemovePiece(const FBoardCoordinate& Coordinate)
-{
-	// Identify the piece to be removed
-	FBoardTileData* Tile = GetMutableTile(Coordinate);
-
-	if (Tile == nullptr || !Tile->bIsOccupied) return false;
-
-	InternalSetOccupancy(Coordinate, INDEX_NONE);
-
-	return true;
-}
-
 // **************
 // MOVE EXECUTION
 // **************
@@ -404,7 +392,7 @@ bool ABoardManager::MovePieceByID(int32 PieceID, const FBoardCoordinate& TargetC
 	FBoardTileData* SourceTile = GetMutableTile(SourceCoordinate);
 	FBoardTileData* TargetTile = GetMutableTile(TargetCoordinate);
 
-	if (SourceTile->bIsOccupied || SourceTile->OccupyingPieceID != PieceID)
+	if (SourceTile == nullptr || !SourceTile->bIsOccupied || SourceTile->OccupyingPieceID != PieceID)
 	{
 		UE_LOG(
 			LogTemp,
@@ -586,25 +574,6 @@ bool ABoardManager::SyncPieceActorToState(int32 PieceID)
 
 	return true;
 }
-
-// ******************
-// BEGIN: EXTRA CODE?
-bool ABoardManager::RegisterPieceState(const FChessPieceState& PieceState)
-{
-	return false;
-}
-
-bool ABoardManager::RegisterPieceActor(int32 PieceID, AChessPieceActor* PieceActor)
-{
-	return false;
-}
-
-bool ABoardManager::UnregisteredPiece(int32 PieceID)
-{
-	return false;
-}
-// ENDOF: EXTRA CODE?
-// ******************
 
 // ******************
 // VALIDATION / DEBUG

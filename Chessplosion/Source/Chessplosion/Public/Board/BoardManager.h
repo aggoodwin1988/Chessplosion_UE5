@@ -83,9 +83,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Board|Pieces")
 	bool PlacePiece(int32 PieceID, const FBoardCoordinate& Coordinate);
 
-	UFUNCTION(BlueprintCallable, Category = "Board|Pieces")
-	bool RemovePiece(const FBoardCoordinate& Coordinate);
-
 	// **************
 	// MOVE EXECUTION
 	// **************
@@ -183,12 +180,6 @@ private:
 	// **********************
 
 	int32 GeneratePieceID();
-
-	bool RegisterPieceState(const FChessPieceState& PieceState);
-
-	bool RegisterPieceActor(int32 PieceID, AChessPieceActor* PieceActor);
-
-	bool UnregisteredPiece(int32 PieceID);
 
 	bool SyncPieceActorToState(int32 PieceID);
 
