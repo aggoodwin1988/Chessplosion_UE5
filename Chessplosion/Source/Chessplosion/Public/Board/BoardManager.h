@@ -27,8 +27,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Board")
 	void InitializeBoard();
 
+	// Reset board state
 	UFUNCTION(BlueprintCallable, Category = "Board|Setup")
 	void ClearBoard();
+
+	// Reconstruct the board itself
+	UFUNCTION(BlueprintCallable, Category = "Board|Setup")
+	void RebuildBoard();
 
 	// *************
 	// BOARD QUERIES

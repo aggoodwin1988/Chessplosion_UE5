@@ -63,11 +63,63 @@ void ABoardManager::InitializeBoard()
 
 void ABoardManager::ClearBoard()
 {
+	// Destroy piece actors current registered to board.
+	for (TPair<int32, TObjectPtr<AChessPieceActor>>& PieceActorPair : PieceActorsByID)
+	{
+		AChessPieceActor* PieceActor = PieceActorPair.Value.Get();
+
+		if (IsValid(PieceActor))
+		{
+			PieceActor->Destroy();
+		}
+	}
+
+	// Clear all piece runtime registries.
+	PieceStatesByID.Empty();
+	PieceActorsByID.Empty();
+	PieceDefinitionsByID.Empty();
+
+	// Clear tile occupancy, preserve logical tile array itself.
 	for (FBoardTileData& Tile : Tiles)
 	{
 		Tile.OccupyingPieceID = INDEX_NONE;
 		Tile.bIsOccupied = false;
 	}
+
+	// Reset piece ID generation for fresh board state.
+	NextPieceID = 1;
+
+	ValidateBoardState();
+}
+
+void ABoardManager::RebuildBoard()
+{
+	// Clear gameplay board contents first:
+	// piece actors, piece registries, occupancy, & piece ID state.
+	ClearBoard();
+
+	// Destroy all visual tile actors.
+	for (TObjectPtr<ABoardTileActor>& TileActor : TileActors)
+	{
+		if (IsValid(TileActor.Get()))
+		{
+			TileActor->Destroy();
+		}
+	}
+
+	TileActors.Empty();
+
+	// Clear logical board data itself.
+	Tiles.Empty();
+	bBoardInitialized = false;
+
+	// Recreate logical board data.
+	InitializeBoard();
+
+	// Recreate visual board actors.
+	SpawnVisualBoard();
+
+	ValidateBoardState();
 }
 
 // *************
@@ -398,6 +450,18 @@ bool ABoardManager::MovePieceByID(int32 PieceID, const FBoardCoordinate& TargetC
 			LogTemp,
 			Warning,
 			TEXT("BoardManager: MovePieceByID failed. Piece registry and board registry are out of sync for PieceID=%d."),
+			PieceID
+		);
+
+		return false;
+	}
+
+	if (TargetTile == nullptr)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: MovePieceByID failed. Target tile is invalid for PieceID=%d."),
 			PieceID
 		);
 
