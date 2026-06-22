@@ -2,6 +2,7 @@
 
 
 #include "Board/BoardTileActor.h"
+#include "Components/SceneComponent.h"
 
 // Sets default values
 ABoardTileActor::ABoardTileActor()
@@ -29,6 +30,50 @@ FBoardCoordinate ABoardTileActor::GetBoardCoordinate() const
 	return BoardCoordinate;
 }
 
+const USceneComponent* ABoardTileActor::FindPieceAnchorComponent() const
+{
+	TArray<USceneComponent*> SceneComponents;
+	GetComponents <USceneComponent>(SceneComponents);
+
+	for (const USceneComponent* SceneComponent : SceneComponents)
+	{
+		if (!IsValid(SceneComponent))
+		{
+			continue;
+		}
+
+		// Accept either a matching Component Tag or Component Name.
+		// This makes Blueprint setup more forgiving.
+		if (SceneComponent->ComponentHasTag(PieceAnchorComponentTag)
+			|| SceneComponent->GetFName() == PieceAnchorComponentTag)
+		{
+			return SceneComponent;
+		}
+	}
+
+	return nullptr;
+}
+
+FVector ABoardTileActor::GetPieceAnchorWorldLocation() const
+{
+	const USceneComponent* PieceAnchorComponent = FindPieceAnchorComponent();
+
+	if (PieceAnchorComponent != nullptr) return PieceAnchorComponent->GetComponentLocation();
+
+	// Fallback: If Blueprint anchor is missing, return the tile actor location.
+	return GetActorLocation();
+}
+
+FTransform ABoardTileActor::GetPieceAnchorWorldTransform() const
+{
+	const USceneComponent* PieceAnchorComponent = FindPieceAnchorComponent();
+
+	if (PieceAnchorComponent != nullptr) return PieceAnchorComponent->GetComponentTransform();
+
+	// Fallback: If Blueprint anchor is missing, return the tile actor transform.
+	return GetActorTransform();
+}
+
 void ABoardTileActor::SetSelectedHighlight()
 {
 	// if sprite component exists
@@ -51,6 +96,7 @@ void ABoardTileActor::SetAttackHighlight()
 
 	SpriteComponent->SetSpriteColor(AttackHighlightColor);
 }
+
 
 
 
