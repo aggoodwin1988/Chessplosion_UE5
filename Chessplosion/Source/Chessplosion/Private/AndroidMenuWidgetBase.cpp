@@ -65,6 +65,46 @@ float UAndroidMenuWidgetBase::PlayUiSound(USoundBase* SoundFile)
 	return SoundFile->GetDuration();
 }
 
+
+// Toggles the global audio mute state through the centralized audio subsystem.
+void UAndroidMenuWidgetBase::ToggleMute()
+{
+	UGameInstance* GameInstance = GetGameInstance();
+
+	if (!GameInstance)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("GameInstance is null in ToggleMute."));
+		return;
+	}
+
+	UChessAudioManagerSubsystem* AudioManager = GameInstance->GetSubsystem<UChessAudioManagerSubsystem>();
+
+	if (!AudioManager)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("AudioManagerSubsystem is null in ToggleMute."));
+		return;
+	}
+
+	AudioManager->ToggleMute();
+}
+
+bool UAndroidMenuWidgetBase::IsAudioMuted() const
+{
+	UGameInstance* GameInstance = GetGameInstance();
+	if (!GameInstance)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("GameInstance is null in IsMuted."));
+		return false;
+	}
+	UChessAudioManagerSubsystem* AudioManager = GameInstance->GetSubsystem<UChessAudioManagerSubsystem>();
+	if (!AudioManager)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("AudioManagerSubsystem is null in IsMuted."));
+		return false;
+	}
+	return AudioManager->IsMuted();
+}
+
 void UAndroidMenuWidgetBase::MenuTransition(TSubclassOf<UUserWidget> NextMenuWidgetClass)
 {
 	APlayerController* OwningPlayer = GetOwningPlayer();

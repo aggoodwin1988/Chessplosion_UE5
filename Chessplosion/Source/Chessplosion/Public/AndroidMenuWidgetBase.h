@@ -33,6 +33,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Android Menu|Audio")
 	float PlayUiSound(USoundBase* SoundFile);
 
+	// Toggles Gloabal Audio Mute th4rough the centralized audio subsystem.
+	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Android Menu|Audio")
+	void ToggleMute();
+
+	// Returns whether the global audio is muted through the centralized audio subsystem.
+	UFUNCTION(BlueprintPure, Category = "Chessplosion|Android Menu|Audio")
+	bool IsAudioMuted() const;
+
 	// Immediately removes this menu and creates the next menu widget.
 	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Android Menu|Navigation")
 	void MenuTransition(TSubclassOf<UUserWidget> NextMenuWidgetClass);
