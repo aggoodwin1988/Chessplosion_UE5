@@ -27,6 +27,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Board")
 	void InitializeBoard();
 
+	UFUNCTION(BlueprintCallable, Category = "Board|Setup")
+	bool InitializeStandardStartingPieces();
+
 	// Reset board state
 	UFUNCTION(BlueprintCallable, Category = "Board|Setup")
 	void ClearBoard();
@@ -122,6 +125,18 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Config")
 	float TileSize = 100.0f;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Config")
+	FVector2D PieceCenterOffsetInTileUnits = FVector2D(0.5f, -0.5f);
+
+	// NOTE: Enable after 6 standard piece definition assets are assigned below.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Setup")
+	bool bSpawnStandardPiecesOnBeginPlay = false;
+
+	// NOTE: Current visual convention appears to place (0,0) at White's bottom-right.
+	// When true, X=0 is treated as White's kingside rook file.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Setup")
+	bool bXZeroIsWhiteKingside = true;
+
 	// *************
 	// VISUAL CONFIG
 	// *************
@@ -131,6 +146,28 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Visuals")
 	TSubclassOf<AChessPieceActor> PieceActorClass;
+
+	// *****************
+	// PIECE DEFINITIONS
+	// *****************
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Piece Definitions")
+	TObjectPtr<UChessPieceDefinition> QueenDefinition = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Piece Definitions")
+	TObjectPtr<UChessPieceDefinition> KingDefinition = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Piece Definitions")
+	TObjectPtr<UChessPieceDefinition> BishopDefinition = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Piece Definitions")
+	TObjectPtr<UChessPieceDefinition> KnightDefinition = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Piece Definitions")
+	TObjectPtr<UChessPieceDefinition> RookDefinition = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Piece Definitions")
+	TObjectPtr<UChessPieceDefinition> PawnDefinition = nullptr;
 
 	// *******************
 	// RUNTIME BOARD STATE
@@ -168,6 +205,8 @@ protected:
 
 private:
 
+
+
 	// **********************
 	// BOARD INTERNAL HELPERS
 	// **********************
@@ -180,6 +219,10 @@ private:
 
 	void InternalSetOccupancy(const FBoardCoordinate& Coordinate, int32 PieceID);
 
+	FVector BoardToTileActorWorld(const FBoardCoordinate& Coordinate) const;
+
+	ABoardTileActor* GetTileActorAtCoordinate(const FBoardCoordinate& Coordinate) const;
+
 	// **********************
 	// PIECE INTERNAL HELPERS
 	// **********************
@@ -187,6 +230,18 @@ private:
 	int32 GeneratePieceID();
 
 	bool SyncPieceActorToState(int32 PieceID);
+
+	// *******************
+	// PIECE SETUP HELPERS
+	// *******************
+
+	UChessPieceDefinition* GetDefinitionForPieceType(EPieceType PieceType) const;
+
+	EPieceType GetBackRankPieceTypeForX(int32 X) const;
+
+	bool SpawnStartingPiece(EPieceType PieceType, EPlayerColor PlayerColor, const FBoardCoordinate& Coordinate);
+
+	bool AreStandardPieceDefinitionsReady() const;
 
 	// ******************
 	// VALIDATION / DEBUG

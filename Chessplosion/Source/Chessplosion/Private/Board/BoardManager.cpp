@@ -26,6 +26,8 @@ void ABoardManager::BeginPlay()
 
 	SpawnVisualBoard();
 
+	if (bSpawnStandardPiecesOnBeginPlay) InitializeStandardStartingPieces();
+
 }
 
 // ***********
@@ -59,6 +61,89 @@ void ABoardManager::InitializeBoard()
 	bBoardInitialized = true;
 
 	ValidateBoardState();
+}
+
+bool ABoardManager::InitializeStandardStartingPieces()
+{
+	if (!bBoardInitialized) InitializeBoard();
+
+	if (BoardWidth != 8 || BoardHeight != 8)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: InitializeStandardStartingPieces failed. Standard board requires 8x8. This board is %dx%d."),
+			BoardWidth,
+			BoardHeight
+		);
+
+		return false;
+	}
+
+	if (!AreStandardPieceDefinitionsReady())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: InitializeStandardStartingPieces failed. One or more piece definitions missing or invalid.")
+		);
+
+		return false;
+	}
+
+	// Remove any existing pieces before placing standard chess setup.
+	// Preserves already-built logical board and visual tile actors.
+	ClearBoard();
+
+	bool bAllPiecesSpawned = true;
+
+	// Current board convention:
+	// Black back rank: Y = 7
+	// Black pawns: Y = 6
+	// White panws: Y = 1
+	// White back rank: Y = 0
+
+	for (int32 X = 0; X < BoardWidth; ++X)
+	{
+		const EPieceType BackRankPieceType = GetBackRankPieceTypeForX(X);
+
+		bAllPiecesSpawned &= SpawnStartingPiece(
+			BackRankPieceType,
+			EPlayerColor::Black,
+			FBoardCoordinate(X, 7)
+		);
+
+		bAllPiecesSpawned &= SpawnStartingPiece(
+			EPieceType::Pawn,
+			EPlayerColor::Black,
+			FBoardCoordinate(X, 6)
+		);
+
+		bAllPiecesSpawned &= SpawnStartingPiece(
+			EPieceType::Pawn,
+			EPlayerColor::White,
+			FBoardCoordinate(X, 1)
+		);
+
+		bAllPiecesSpawned &= SpawnStartingPiece(
+			BackRankPieceType,
+			EPlayerColor::White,
+			FBoardCoordinate(X, 0)
+		);
+	}
+
+	ValidateBoardState();
+
+	if (!bAllPiecesSpawned)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: InitializeStandardStartingPieces completed with <0 failed piece spawns.")
+		);
+	}
+
+	return bAllPiecesSpawned;
 }
 
 void ABoardManager::ClearBoard()
@@ -167,19 +252,38 @@ int32 ABoardManager::GetOccupyingPieceID(const FBoardCoordinate& Coordinate) con
 	return Tile->OccupyingPieceID;
 }
 
-FVector ABoardManager::BoardToWorld(const FBoardCoordinate& Coordinate) const
+FVector ABoardManager::BoardToTileActorWorld(const FBoardCoordinate& Coordinate) const
 {
-	// Current convention:
-	// BoardManager world location is bottom-left / origin tile.
-	//
-	// If we later want BoardManager actor to represent the CENTER
-	// of the board, we replace this with centered coordinate maths.
+	// Raw visual tile actor placement.
+	// Preserves board layout that is already working.
 
 	return GetActorLocation() + FVector(
 		Coordinate.X * TileSize,
 		0.0f,
 		Coordinate.Y * TileSize
 	);
+}
+
+ABoardTileActor* ABoardManager::GetTileActorAtCoordinate(const FBoardCoordinate& Coordinate) const
+{
+	const int32 TileIndex = GetTileIndex(Coordinate);
+
+	if (!TileActors.IsValidIndex(TileIndex)) return nullptr;
+
+	return TileActors[TileIndex].Get();
+}
+
+FVector ABoardManager::BoardToWorld(const FBoardCoordinate& Coordinate) const
+{
+	// Public logical board-to-world conversion.
+	// For gameplay pieces, this should resolve to the tile's piece anchor point.
+	if (const ABoardTileActor* TileActor = GetTileActorAtCoordinate(Coordinate))
+	{
+		return TileActor->GetPieceAnchorWorldLocation();
+	}
+
+	// Fallback: When visual tile actor does not exist yet.
+	return BoardToTileActorWorld(Coordinate);
 }
 
 // *************
@@ -510,13 +614,13 @@ void ABoardManager::SpawnVisualBoard()
 	}
 
 	// Destroy old visual tiles before respawning.
-	for (ABoardTileActor* TileActor : TileActors)
+	for (TObjectPtr<ABoardTileActor>& TileActor : TileActors)
 	{
-		if (IsValid(TileActor)) TileActor->Destroy();
+		if (IsValid(TileActor.Get())) TileActor->Destroy();
 	}
 
 	TileActors.Empty();
-	TileActors.Reserve(Tiles.Num());
+	TileActors.SetNum(Tiles.Num());
 
 	UWorld* World = GetWorld();
 
@@ -528,7 +632,7 @@ void ABoardManager::SpawnVisualBoard()
 	for (const FBoardTileData& TileData : Tiles)
 	{
 		// convert tile coordinate to world position
-		const FVector SpawnLocation = BoardToWorld(TileData.Coordinate);
+		const FVector SpawnLocation = BoardToTileActorWorld(TileData.Coordinate);
 		const FRotator SpawnRotation = FRotator::ZeroRotator;
 
 		// spawn ABoardTileActor at that position
@@ -559,7 +663,12 @@ void ABoardManager::SpawnVisualBoard()
 		);
 
 		// add tile actor to TileActors
-		TileActors.Add(SpawnedTile);
+		const int32 TileIndex = GetTileIndex(TileData.Coordinate);
+
+		if (TileActors.IsValidIndex(TileIndex))
+		{
+			TileActors[TileIndex] = SpawnedTile;
+		}
 	}
 }
 
@@ -637,6 +746,203 @@ bool ABoardManager::SyncPieceActorToState(int32 PieceID)
 	PieceActor->SyncFromPieceState(*PieceState);
 
 	return true;
+}
+
+UChessPieceDefinition* ABoardManager::GetDefinitionForPieceType(EPieceType PieceType) const
+{
+	switch (PieceType)
+	{
+	case EPieceType::Queen:
+		return QueenDefinition.Get();
+
+	case EPieceType::King:
+		return KingDefinition.Get();
+
+	case EPieceType::Bishop:
+		return BishopDefinition.Get();
+
+	case EPieceType::Knight:
+		return KnightDefinition.Get();
+
+	case EPieceType::Rook:
+		return RookDefinition.Get();
+
+	case EPieceType::Pawn:
+		return PawnDefinition.Get();
+
+	case EPieceType::None:
+	default:
+		return nullptr;
+	}
+}
+
+EPieceType ABoardManager::GetBackRankPieceTypeForX(int32 X) const
+{
+	// Standard chess back rank from White's queen-side to king-side:
+	// Rook, Knight, Bishop, Queen, King, Bishop, Knight, Rook
+	//
+	// Observed board convention placed (0,0) at bottom-right.
+	// If bXZeroIsWhiteKingside is true, X=0 is treated as White's king-side rook.
+	// That means the King & Queen are horizontally mirrored.
+
+	if (bXZeroIsWhiteKingside)
+	{
+		switch (X)
+		{
+		case 0:
+			return EPieceType::Rook;
+
+		case 1:
+			return EPieceType::Knight;
+
+		case 2:
+			return EPieceType::Bishop;
+
+		case 3:
+			return EPieceType::King;
+
+		case 4:
+			return EPieceType::Queen;
+
+		case 5:
+			return EPieceType::Bishop;
+
+		case 6:
+			return EPieceType::Knight;
+
+		case 7:
+			return EPieceType::Rook;
+
+		default:
+			return EPieceType::None;
+		}
+	}
+
+	// Normal X=0 queen-side convention.
+	switch (X)
+	{
+	case 0:
+		return EPieceType::Rook;
+
+	case 1:
+		return EPieceType::Knight;
+
+	case 2:
+		return EPieceType::Bishop;
+
+	case 3:
+		return EPieceType::Queen;
+
+	case 4:
+		return EPieceType::King;
+
+	case 5:
+		return EPieceType::Bishop;
+
+	case 6:
+		return EPieceType::Knight;
+
+	case 7:
+		return EPieceType::Rook;
+
+	default:
+		return EPieceType::None;
+	}
+}
+
+bool ABoardManager::SpawnStartingPiece(const EPieceType PieceType, const EPlayerColor PlayerColor, const FBoardCoordinate& Coordinate)
+{
+	UChessPieceDefinition* PieceDefinition = GetDefinitionForPieceType(PieceType);
+
+	if (PieceDefinition == nullptr)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: SpawnStartingPiece failed. No PieceDefinition assigned for PieceType=%d."),
+			static_cast<int32>(PieceType)
+		);
+
+		return false;
+	}
+
+	if (!PieceDefinition->IsValidDefinition())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: SpawnStartingPiece failed. PieceDefinition for PieceType=%d is invalid."),
+			static_cast<int32>(PieceType)
+		);
+
+		return false;
+	}
+
+	if (PieceDefinition->PieceType != PieceType)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: SpawnStartingPiece failed. Requested PieceType=%d, but assigned definition has PieceType=%d."),
+			static_cast<int32>(PieceType),
+			static_cast<int32>(PieceDefinition->PieceType)
+		);
+
+		return false;
+	}
+
+	int32 SpawnedPieceID = INDEX_NONE;
+
+	const bool bSpawnSucceeded = SpawnPiece(
+		PieceDefinition,
+		PlayerColor,
+		Coordinate,
+		SpawnedPieceID
+	);
+
+	if (!bSpawnSucceeded)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: SpawnStartingPiece failed. PieceType=%d PlayerColor=%d Coordinate=(%d,%d)."),
+			static_cast<int32>(PieceType),
+			static_cast<int32>(PlayerColor),
+			Coordinate.X,
+			Coordinate.Y
+		);
+
+		return false;
+	}
+
+	return true;
+}
+
+bool ABoardManager::AreStandardPieceDefinitionsReady() const
+{
+	const UChessPieceDefinition* RequiredDefinitions[] =
+	{
+		QueenDefinition.Get(),
+		KingDefinition.Get(),
+		RookDefinition.Get(),
+		BishopDefinition.Get(),
+		KnightDefinition.Get(),
+		PawnDefinition.Get()
+	};
+
+	for (const UChessPieceDefinition* Definition : RequiredDefinitions)
+	{
+		if (Definition == nullptr) return false;
+
+		if (!Definition->IsValidDefinition()) return false;
+	}
+
+	return QueenDefinition->PieceType == EPieceType::Queen
+		&& KingDefinition->PieceType == EPieceType::King
+		&& RookDefinition->PieceType == EPieceType::Rook
+		&& BishopDefinition->PieceType == EPieceType::Bishop
+		&& KnightDefinition->PieceType == EPieceType::Knight
+		&& PawnDefinition->PieceType == EPieceType::Pawn;
 }
 
 // ******************
