@@ -7,8 +7,9 @@
 #include "Core/ChessEnums.h"
 #include "ChessPieceDefinition.generated.h"
 
-
 class UPaperFlipbook;
+class UPaperFlipbookComponent;
+
 
 UCLASS(BlueprintType)
 class CHESSPLOSION_API UChessPieceDefinition : public UPrimaryDataAsset

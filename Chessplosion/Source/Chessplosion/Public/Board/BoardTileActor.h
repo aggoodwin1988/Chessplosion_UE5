@@ -9,6 +9,9 @@
 #include "PaperSpriteComponent.h"
 #include "BoardTileActor.generated.h"
 
+// Class Dependencies
+class USceneComponent;
+
 UCLASS()
 class CHESSPLOSION_API ABoardTileActor : public AActor
 {
@@ -24,6 +27,12 @@ public: // Members
 
 	UFUNCTION(BlueprintPure, Category = "Tile")
 	FBoardCoordinate GetBoardCoordinate() const;
+
+	UFUNCTION(BlueprintPure, Category = "Tile|Placement")
+	FVector GetPieceAnchorWorldLocation() const;
+
+	UFUNCTION(BlueprintPure, Category = "Tile|Placement")
+	FTransform GetPieceAnchorWorldTransform() const;
 
 	UFUNCTION(BlueprintCallable, Category = "Tile|Visual")
 	void SetSelectedHighlight();
@@ -49,6 +58,11 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tile")
 	bool bIsDarkTile = true;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tile|Placement")
+	FName PieceAnchorComponentTag = TEXT("PieceAnchor");
+
+	const USceneComponent* FindPieceAnchorComponent() const;
 
 	// TILE COLORS / HIGHLIGHTS
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tile|Visual")

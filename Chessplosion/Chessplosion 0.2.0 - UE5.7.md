@@ -323,7 +323,10 @@ Piece definitions store static gameplay and presentation data:
 - Resolve ricochet or knock-back rules
 - Return structured combat results for board updates, VFX, audio, UI, and telemetry
 
-## Match Flow Systems
+## Match Flow & Dependent Systems
+
+### Match Flow
+![[Diagram_MatchFlow.drawio.png]]
 ### GameMode
 Designated Unreal Type: `AGameModeBase`
 Primary Role: Owns match flow, turn sequencing, and high-level match authority.
@@ -469,10 +472,12 @@ Designated Unreal Type: `ABoardManager`
 Primary Role: Owns the authoritative board model, coordinate mapping, occupancy tracking, and approved board-state changes.
 ##### Responsibilities
 - Create and store logical board grid
+- Spawn one `ABoardTileActor` per logical tile
 - Maintain board coordinate conventions
 - Convert board coordinates to world positions
 - Convert world positions to board coordinates
 - Track piece occupancy
+- Assign dark/light tile state
 - Spawn and remove piece actors
 - Execute approved board changes
 - Maintain piece registries
@@ -485,15 +490,62 @@ Primary Role: Owns the authoritative board model, coordinate mapping, occupancy 
 - Own audio/VFX/UI systems
 - Own save serialization policy
 
+#### Visual Board Generation
+`ABoardManager` may spawn tile actors during board setup
+
 
 ### Tile System
+Designated Unreal Type: `ABoardTileActor`
+Primary Role: Represents one visible board tile in the game world.
+###### Responsibilities
+- Display one board tile visually
+- Store its assigned `FBoardCoordinate`
+- Display dark/light tile appearance
+- Display selection, legal move, attack, danger/check, & last-move highlight states
+- Provide collision or trace target data for player input if required
 
+#### Pseudocode `ABoardTileActor`
+##### Variables:
+- SpriteComponent
+- FBoardCoordinate
+- bIsDarkTile
+- DarkTileColor
+- LightColorTile
+- SelectedColor
+- LegalColor
+- AttackColor
+##### Functions:
+- Constructor
+	- Disable tick
+	- Create sprite component
+	- Set it as root
+- InitializeTile(Coordinate, IsDarkTile)
+	- Store coordinate
+	- Store dark/light value
+	- Apply normal visual color
+- ApplyNormalVisual()
+	- If DarkTile: set sprite color  dark
+	- Else: set sprite color light
+- SetSelectedHighlight()
+	- Set sprite color to "selected" color
+- SetLegalMoveHighlight()
+	- Set sprite color to "legal" color
+- SetAttackHightlight()
+	- Set sprite color to "attack" color
+- ClearHighlight()
+	- Apply normal visual color
+- GetBoardCoordinate()
+	- Return FBoardCoordinate
+#### Ownership
+- `ABoardManager` spawns and positions tile actors
+- `FBoardTileData` stores logical tile data
+- `ABoardTileActor` displays visual tile state
+- Input may hit tile actors, but gameplay requests are submitted to `AChessPlayerController`/`AChessGameMode`
 #### Logical Tiles Data
 - Board coordinate
 - Occupying piece reference or ID
 - Tile parity/color
 - Gameplay flags if required
-
 #### Visual Tile Data
 - Selection highlights
 - Legal move indicators
@@ -837,24 +889,28 @@ Purpose: Provide long-term player retention through rewards, customization, and 
 ### v1 Implementation Scope
 
 #### `GameManager v1`
-- Match startup
-- Active player tracking
-- Piece selection requests
-- Legal move approval pipeline
-- Move execution request
-- Turn switching
-- King death / game-over
-
+- [x] Match startup
 #### `BoardManager v1`
-- 8x8 Grid
-- Tile coordinate lookup
-- Piece spawn / removal
-- Occupancy tracking
-- Approved move execution
-- Basic tile highlights
-- Tap-select / tap-move support
+- [x] 8x8 Grid
 
 #### Deferred to v2
+##### `GameManager v1`
+- [ ] Tile coordinate lookup
+- [ ] Piece spawn / removal
+- [ ] Occupancy tracking
+- [ ] Approved move execution
+- [ ] Basic tile highlights
+- [ ] Tap-select / tap-move support
+
+##### `BoardManager v1`
+- [ ] Active player tracking
+- [ ] Piece selection requests
+- [ ] Legal move approval pipeline
+- [ ] Move execution request
+- [ ] Turn switching
+- [ ] King death / game-over
+
+#### Deferred to v3
 - Save/load
 - Full draw logic
 - Check/Checkmate
@@ -863,14 +919,25 @@ Purpose: Provide long-term player retention through rewards, customization, and 
 - Undo
 - Advanced Android lifecycle handling beyond pause-save safety
 
-### v2 Implementation Scope
-
-#### `GameManager v2`
-
-#### `BoardManager v2`
-
-#### Deferred to v3
-- 
+### v2 Playable Turn Loop
+###### Goal
+A player can perform a full basic turn in the gameplay level.
+#### Required Checklist
+- [x]  Board Manager owns logical 8×8 grid.
+- [x]  Tiles map cleanly to board coordinates.
+- [ ]  Pieces spawn onto valid board coordinates.
+- [ ]  Board tracks which tile each piece occupies.
+- [ ]  Player can select a friendly piece.
+- [ ]  Legal move tiles highlight.
+- [ ]  Player can move to a valid empty tile.
+- [ ]  Turn changes after a completed move.
+- [ ]  Player cannot select opponent pieces on their turn.
+- [ ]  Player cannot move onto invalid tiles.
+- [ ]  Basic attack action exists.
+- [ ]  Damage applies to target health.
+- [ ]  Defeated pieces are removed from board occupancy.
+- [ ]  Basic capture/death behavior works.
+- [ ]  Selection and highlights clear after action resolution.
 
 ## Team Roles (Table)
 
@@ -921,6 +988,7 @@ Purpose: Reserved for reference and ancillary information related to development
 | ---------- | --------------------------- | --------------------------------------------------------------------------------------------------------- |
 | **A**      | Actor                       | Any object that exists in the world (`AChessPieceActor`, `ABoardManager`)                                 |
 | **U**      | UObject / Component / Asset | Non-Actor object, base class for data assets, subsystems, components (`UChessDataAsset`, `UAudioManager`) |
+| **PH_**    | Place Holder Asset          | For testing purposes. Used to denote an asset is a placeholder only.                                      |
 | **MAT_**   | Material                    | `MAT_BoardTile`, `MAT_ChessPieceIdle`                                                                     |
 | **MI_**    | Material Instance           | `MI_BoardTile_Highlight`, `MI_ChessPieceRed`                                                              |
 | **TX_**    | Texture                     | `TX_BoardPattern`, `TX_ChessPieceSpriteSheet`                                                             |
@@ -943,6 +1011,24 @@ Purpose: Reserved for reference and ancillary information related to development
 | **R**      | Runtime / Temp. Object      | `RMoveResult`                                                                                             |
 | **D**      | Debug / Tool                | `DDamageVisualizer`, `DMoveChecker`                                                                       |
 | **b**      | Boolean Variable            | `bIsAttack`, `bIsCapture`                                                                                 |
+
+
+### Comments
+#### Vestigial Code
+1. Mark It
+2. Update Trello List "Code Check"
+	- 
+3. Follow-up
+##### Marking
+```
+// **********************
+// BEGIN: VESTIGIAL CODE?
+
+...[code contents]...
+
+// ENDOF: VESTIGIAL CODE?
+// **********************
+```
 
 ## Glossary
 
