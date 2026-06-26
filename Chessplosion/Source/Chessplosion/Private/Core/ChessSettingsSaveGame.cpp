@@ -9,4 +9,12 @@ UChessSettingsSaveGame::UChessSettingsSaveGame()
 	bIsMuted = false;
 
 	SelectedDifficulty = EDifficultyLevel::None; // Default difficulty level will be set when game mode is selected
+
+	// player wins 
+
+	// player losses 
+
+	// Player Rating 
+
+	
 }

@@ -171,6 +171,13 @@ void UChessAudioManagerSubsystem::SetMuted(bool bNewMuted)
 void UChessAudioManagerSubsystem::ToggleMute()
 {
 	SetMuted(!bIsMuted);
+
+	if (bIsMuted)
+	{
+		return;
+	}
+	// TODO: Get Game Context to decide whiich music to play , for now just play menu music
+	PlayMusic(AudioDataAsset ? AudioDataAsset->GetMenuMusic() : nullptr);
 }
 
 bool UChessAudioManagerSubsystem::IsMuted() const
@@ -281,7 +288,7 @@ void UChessAudioManagerSubsystem::StopMusic()
 	}
 
 	MusicAudioComponent->Stop();
-	MusicAudioComponent = nullptr;
+	
 }
 
 void UChessAudioManagerSubsystem::PlaySFXSound(USoundBase* Sound)
