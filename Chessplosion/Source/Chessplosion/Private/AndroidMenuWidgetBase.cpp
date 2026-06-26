@@ -7,7 +7,8 @@
 // Purpose:
 // Implements shared Android/mobile menu behavior for Chessplosion UI widgets.
 // This keeps Blueprint menu graphs clean by centralizing audio playback,
-// delayed transitions, and reusable visual state helpers.
+// delayed transitions, touch-focused input setup, and reusable visual state
+// helpers.
 // ============================================================================
 
 #include "AndroidMenuWidgetBase.h"
@@ -15,15 +16,13 @@
 #include "ChessAudioManagerSubsystem.h"
 #include "Components/Button.h"
 #include "Components/Widget.h"
+#include "GameFramework/PlayerController.h"
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
 
 UAndroidMenuWidgetBase::UAndroidMenuWidgetBase(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
-	ForwardNavigationSound = nullptr;
-	BackwardNavigationSound = nullptr;
-
 	HighlightOpacity = 1.0f;
 	SubduedOpacity = 0.4f;
 
@@ -31,32 +30,49 @@ UAndroidMenuWidgetBase::UAndroidMenuWidgetBase(const FObjectInitializer& ObjectI
 	SubduedButtonTint = FLinearColor(0.4f, 0.4f, 0.4f, 1.0f);
 
 	CurrentMenuWidgetClass = nullptr;
+	bIsTransitionLocked = false;
 }
 
-float UAndroidMenuWidgetBase::PlayUiSound(USoundBase* SoundFile)
+void UAndroidMenuWidgetBase::NativeConstruct()
 {
-	UGameInstance* GameInstance = GetGameInstance();
+	Super::NativeConstruct();
 
-	if (!SoundFile || !GameInstance)
+	ApplyTouchMenuInputMode();
+}
+
+UChessAudioManagerSubsystem* UAndroidMenuWidgetBase::GetAudioManager() const
+{
+	const UGameInstance* GameInstance = GetGameInstance();
+
+	if (!GameInstance)
 	{
-		if (!SoundFile)
-		{
-			UE_LOG(LogTemp, Warning, TEXT("SoundFile is null in PlayUiSound."));
-		}
-
-		if (!GameInstance)
-		{
-			UE_LOG(LogTemp, Warning, TEXT("GameInstance is null in PlayUiSound."));
-		}
-
-		return 0.0f;
+		UE_LOG(LogTemp, Warning, TEXT("GameInstance is null in GetAudioManager."));
+		return nullptr;
 	}
 
 	UChessAudioManagerSubsystem* AudioManager = GameInstance->GetSubsystem<UChessAudioManagerSubsystem>();
 
 	if (!AudioManager)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("AudioManagerSubsystem is null in PlayUiSound."));
+		UE_LOG(LogTemp, Warning, TEXT("ChessAudioManagerSubsystem is null in GetAudioManager."));
+		return nullptr;
+	}
+
+	return AudioManager;
+}
+
+float UAndroidMenuWidgetBase::PlayUiSound(USoundBase* SoundFile)
+{
+	if (!SoundFile)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("PlayUiSound called with null SoundFile on widget '%s'."), *GetName());
+		return 0.0f;
+	}
+
+	UChessAudioManagerSubsystem* AudioManager = GetAudioManager();
+
+	if (!AudioManager)
+	{
 		return 0.0f;
 	}
 
@@ -65,23 +81,12 @@ float UAndroidMenuWidgetBase::PlayUiSound(USoundBase* SoundFile)
 	return SoundFile->GetDuration();
 }
 
-
-// Toggles the global audio mute state through the centralized audio subsystem.
 void UAndroidMenuWidgetBase::ToggleMute()
 {
-	UGameInstance* GameInstance = GetGameInstance();
-
-	if (!GameInstance)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("GameInstance is null in ToggleMute."));
-		return;
-	}
-
-	UChessAudioManagerSubsystem* AudioManager = GameInstance->GetSubsystem<UChessAudioManagerSubsystem>();
+	UChessAudioManagerSubsystem* AudioManager = GetAudioManager();
 
 	if (!AudioManager)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("AudioManagerSubsystem is null in ToggleMute."));
 		return;
 	}
 
@@ -90,18 +95,13 @@ void UAndroidMenuWidgetBase::ToggleMute()
 
 bool UAndroidMenuWidgetBase::IsAudioMuted() const
 {
-	UGameInstance* GameInstance = GetGameInstance();
-	if (!GameInstance)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("GameInstance is null in IsMuted."));
-		return false;
-	}
-	UChessAudioManagerSubsystem* AudioManager = GameInstance->GetSubsystem<UChessAudioManagerSubsystem>();
+	const UChessAudioManagerSubsystem* AudioManager = GetAudioManager();
+
 	if (!AudioManager)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("AudioManagerSubsystem is null in IsMuted."));
 		return false;
 	}
+
 	return AudioManager->IsMuted();
 }
 
@@ -121,6 +121,7 @@ void UAndroidMenuWidgetBase::MenuTransition(TSubclassOf<UUserWidget> NextMenuWid
 			UE_LOG(LogTemp, Warning, TEXT("OwningPlayer is null in MenuTransition."));
 		}
 
+		UnlockTransition();
 		return;
 	}
 
@@ -133,14 +134,23 @@ void UAndroidMenuWidgetBase::MenuTransition(TSubclassOf<UUserWidget> NextMenuWid
 	if (!NewMenuWidget)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Failed to create new menu widget in MenuTransition."));
+		UnlockTransition();
 		return;
 	}
 
 	NewMenuWidget->AddToViewport();
+
+	UnlockTransition();
 }
 
 void UAndroidMenuWidgetBase::NavigateForward(TSubclassOf<UUserWidget> NextMenuWidgetClass)
 {
+	if (IsTransitionLocked())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("NavigateForward ignored because transition is already locked on widget '%s'."), *GetName());
+		return;
+	}
+
 	if (!NextMenuWidgetClass)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("NextMenuWidgetClass is null in NavigateForward."));
@@ -155,9 +165,16 @@ void UAndroidMenuWidgetBase::NavigateForward(TSubclassOf<UUserWidget> NextMenuWi
 		return;
 	}
 
-	const float Duration = PlayUiSound(ForwardNavigationSound);
+	LockTransition();
 
-	FTimerHandle TransitionTimerHandle;
+	USoundBase* NavigationSound = nullptr;
+
+	if (UChessAudioManagerSubsystem* AudioManager = GetAudioManager())
+	{
+		NavigationSound = AudioManager->GetForwardNavigationSound();
+	}
+
+	const float Duration = FMath::Max(PlayUiSound(NavigationSound), 0.01f);
 
 	World->GetTimerManager().SetTimer(
 		TransitionTimerHandle,
@@ -173,6 +190,12 @@ void UAndroidMenuWidgetBase::NavigateForward(TSubclassOf<UUserWidget> NextMenuWi
 
 void UAndroidMenuWidgetBase::NavigateBackward(TSubclassOf<UUserWidget> NextMenuWidgetClass)
 {
+	if (IsTransitionLocked())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("NavigateBackward ignored because transition is already locked on widget '%s'."), *GetName());
+		return;
+	}
+
 	if (!NextMenuWidgetClass)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("NextMenuWidgetClass is null in NavigateBackward."));
@@ -187,9 +210,16 @@ void UAndroidMenuWidgetBase::NavigateBackward(TSubclassOf<UUserWidget> NextMenuW
 		return;
 	}
 
-	const float Duration = PlayUiSound(BackwardNavigationSound);
+	LockTransition();
 
-	FTimerHandle TransitionTimerHandle;
+	USoundBase* NavigationSound = nullptr;
+
+	if (UChessAudioManagerSubsystem* AudioManager = GetAudioManager())
+	{
+		NavigationSound = AudioManager->GetBackwardNavigationSound();
+	}
+
+	const float Duration = FMath::Max(PlayUiSound(NavigationSound), 0.01f);
 
 	World->GetTimerManager().SetTimer(
 		TransitionTimerHandle,
@@ -201,6 +231,39 @@ void UAndroidMenuWidgetBase::NavigateBackward(TSubclassOf<UUserWidget> NextMenuW
 		Duration,
 		false
 	);
+}
+
+bool UAndroidMenuWidgetBase::IsTransitionLocked() const
+{
+	return bIsTransitionLocked;
+}
+
+void UAndroidMenuWidgetBase::ApplyTouchMenuInputMode()
+{
+	APlayerController* OwningPlayer = GetOwningPlayer();
+
+	if (!OwningPlayer)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("OwningPlayer is null in ApplyTouchMenuInputMode."));
+		return;
+	}
+
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(TakeWidget());
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+
+	OwningPlayer->SetInputMode(InputMode);
+	OwningPlayer->bShowMouseCursor = false;
+}
+
+void UAndroidMenuWidgetBase::LockTransition()
+{
+	bIsTransitionLocked = true;
+}
+
+void UAndroidMenuWidgetBase::UnlockTransition()
+{
+	bIsTransitionLocked = false;
 }
 
 void UAndroidMenuWidgetBase::SetWidgetOpacity(UWidget* TargetWidget, float Opacity)
@@ -273,6 +336,7 @@ void UAndroidMenuWidgetBase::HighlightButton(UButton* TargetButton)
 	}
 
 	HighlightWidget(TargetButton);
+	SetButtonTint(TargetButton, HighlightButtonTint);
 }
 
 void UAndroidMenuWidgetBase::SubdueButton(UButton* TargetButton)
@@ -283,6 +347,7 @@ void UAndroidMenuWidgetBase::SubdueButton(UButton* TargetButton)
 	}
 
 	SubdueWidget(TargetButton);
+	SetButtonTint(TargetButton, SubduedButtonTint);
 }
 
 void UAndroidMenuWidgetBase::HighlightButtons(const TArray<UButton*>& TargetButtons)
@@ -300,7 +365,7 @@ void UAndroidMenuWidgetBase::SubdueButtons(const TArray<UButton*>& TargetButtons
 		SubdueButton(Button);
 	}
 
-	// NOTE : DO NOT DISABLE BUTTONS DURING SUBDUING, AS THIS INTERFERES WITH NAVIGATION. 
-	// WHICH CAN CAUSE UNINTENDED JUMPS IN THE FOCUS
-	// SPECIFICALLY IN TOUCH BASED BUTTON SETUP 
+	// NOTE: Do not disable buttons while subduing them.
+	// In a touch-only menu, disabling buttons can interfere with navigation flow
+	// and cause unintended focus or state jumps.
 }

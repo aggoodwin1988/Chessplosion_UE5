@@ -5,8 +5,9 @@
 #include "ChessSettingsSaveGame.h"
 #include "ChessAudioManagerSubsystem.generated.h"
 
-class USoundBase;
 class UAudioComponent;
+class UChessAudioDataAsset;
+class USoundBase;
 
 UCLASS()
 class CHESSPLOSION_API UChessAudioManagerSubsystem : public UGameInstanceSubsystem
@@ -18,27 +19,32 @@ public:
 
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
+	// Audio data asset management
+	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Audio|Data")
+	void SetAudioDataAsset(UChessAudioDataAsset* NewAudioDataAsset);
+
+	UFUNCTION(BlueprintPure, Category = "Chessplosion|Audio|Data")
+	UChessAudioDataAsset* GetAudioDataAsset() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Audio|Debug")
+	bool ValidateAudioDataAsset() const;
+
 	// Audio settings management
 	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Audio")
 	void LoadAudioSettings();
 
-	// Save the current audio settings to the save game
 	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Audio")
 	void SaveAudioSettings();
 
-	// Setters for audio settings
 	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Audio")
 	void SetMasterVolume(float NewVolume);
 
-	// Setters for audio settings
 	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Audio")
 	void SetMusicVolume(float NewVolume);
 
-	// Setters for audio settings
 	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Audio")
 	void SetSFXVolume(float NewVolume);
 
-	// Setters for audio settings
 	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Audio")
 	void SetUIVolume(float NewVolume);
 
@@ -51,45 +57,52 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Chessplosion|Audio")
 	bool IsMuted() const;
 
-	// Play a UI sound effect
-	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Audio")
+	// UI audio
+	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Audio|UI")
 	void PlayUISound(USoundBase* Sound);
 
-	// Getters for audio settings
+	UFUNCTION(BlueprintPure, Category = "Chessplosion|Audio|UI")
+	USoundBase* GetForwardNavigationSound() const;
+
+	UFUNCTION(BlueprintPure, Category = "Chessplosion|Audio|UI")
+	USoundBase* GetBackwardNavigationSound() const;
+
+	UFUNCTION(BlueprintPure, Category = "Chessplosion|Audio|UI")
+	USoundBase* GetActionNotAllowedSound() const;
+
+	// Audio setting getters
 	UFUNCTION(BlueprintPure, Category = "Chessplosion|Audio")
 	float GetMasterVolume() const;
 
-	// Getters for audio settings
 	UFUNCTION(BlueprintPure, Category = "Chessplosion|Audio")
 	float GetMusicVolume() const;
 
-	// Getters for audio settings
 	UFUNCTION(BlueprintPure, Category = "Chessplosion|Audio")
 	float GetSFXVolume() const;
 
-	// Getters for audio settings
 	UFUNCTION(BlueprintPure, Category = "Chessplosion|Audio")
 	float GetUIVolume() const;
 
-	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Audio")
-	void PlayMusic(USoundBase* sound);
+	// Music and SFX playback
+	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Audio|Music")
+	void PlayMusic(USoundBase* Sound);
 
-	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Audio")
+	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Audio|Music")
 	void StopMusic();
 
-	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Audio")
-	void PlaySFXSound(USoundBase* sound);
-
-	
+	UFUNCTION(BlueprintCallable, Category = "Chessplosion|Audio|SFX")
+	void PlaySFXSound(USoundBase* Sound);
 
 private:
+	void InitializeAudioDataAsset();
 	void ApplyMusicVolume();
 
-	// Save game object to hold the audio settings
 	UPROPERTY()
-	UChessSettingsSaveGame* CurrentSaveGame;
+	TObjectPtr<UChessAudioDataAsset> AudioDataAsset;
 
-	// Audio settings
+	UPROPERTY()
+	TObjectPtr<UChessSettingsSaveGame> CurrentSaveGame;
+
 	UPROPERTY()
 	float MasterVolume;
 
@@ -105,14 +118,10 @@ private:
 	UPROPERTY()
 	bool bIsMuted;
 
-
 	UPROPERTY()
-	UAudioComponent* MusicAudioComponent;
+	TObjectPtr<UAudioComponent> MusicAudioComponent;
 
-
-	// Save slot name and user index for saving/loading settings
 	static const FString SaveSlotName;
 
 	static const int32 UserIndex;
-
 };

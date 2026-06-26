@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/SaveGame.h"
+#include "Core/ChessTypes.h"
+#include "Core/ChessEnums.h"
 #include "ChessSettingsSaveGame.generated.h"
 
 UCLASS()
@@ -26,5 +28,8 @@ public:
 
 	UPROPERTY(BlueprintReadWrite, Category = "Settings")
 	bool bIsMuted;
+
+	UPROPERTY(BlueprintReadWrite, Category = "Settings")
+	EDifficultyLevel SelectedDifficulty;
 
 };
