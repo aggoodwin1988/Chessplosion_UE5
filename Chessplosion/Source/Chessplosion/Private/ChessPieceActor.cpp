@@ -12,7 +12,7 @@
 // Sets default values
 AChessPieceActor::AChessPieceActor()
 {
- 	// Set this actor to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
+	// Set this actor to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
 	PrimaryActorTick.bCanEverTick = false;
 
 	FlipbookComponent = CreateDefaultSubobject<UPaperFlipbookComponent>(TEXT("FlipbookComponent"));
@@ -34,8 +34,6 @@ AChessPieceActor::AChessPieceActor()
 void AChessPieceActor::BeginPlay()
 {
 	Super::BeginPlay();
-	
-	if (PieceDefinition && PieceDefinition->IdleFlipbook) PlayIdleVisual();
 }
 
 // Called every frame
@@ -52,6 +50,7 @@ void AChessPieceActor::Tick(float DeltaTime)
 void AChessPieceActor::InitializePieceActor(
 	const int32 InPieceID,
 	UChessPieceDefinition* InPieceDefinition,
+	UChessPieceVisualsDefinition* InPieceVisualsDefinition,
 	const FChessPieceState& InitialState
 )
 {
@@ -73,8 +72,21 @@ void AChessPieceActor::InitializePieceActor(
 		return;
 	}
 
+	if (InPieceVisualsDefinition == nullptr)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("ChessPieceActor: InitializePieceActor failed. InPieceVisualsDefinition was null."));
+		return;
+	}
+
+	if (!InPieceVisualsDefinition->IsValidVisualsDefinition())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("ChessPieceActor: InitializePieceActor failed. InPieceVisualsDefinition is invalid."));
+		return;
+	}
+
 	PieceID = InPieceID;
 	PieceDefinition = InPieceDefinition;
+	PieceVisualsDefinition = InPieceVisualsDefinition;
 
 	SyncFromPieceState(InitialState);
 
@@ -109,64 +121,76 @@ void AChessPieceActor::SyncFromPieceState(const FChessPieceState& PieceState)
 
 void AChessPieceActor::PlayIdleVisual()
 {
-	if (!FlipbookComponent) return;
+	if (!FlipbookComponent || !PieceDefinition || !PieceVisualsDefinition) return;
 
-	if (!PieceDefinition) return;
+	const FChessPieceAnimationSet* AnimationSet =
+		PieceVisualsDefinition->FindAnimationSet(
+			PieceDefinition->PieceType,
+			DisplayPlayerColor
+		);
 
-	if (PieceDefinition->IdleFlipbook)
+	if (AnimationSet && AnimationSet->IdleFlipbook)
 	{
 		FlipbookComponent->SetLooping(true);
-		FlipbookComponent->SetFlipbook(PieceDefinition->IdleFlipbook.Get());
+		FlipbookComponent->SetFlipbook(AnimationSet->IdleFlipbook.Get());
 		FlipbookComponent->PlayFromStart();
 	}
 }
 
 void AChessPieceActor::PlayMoveVisual()
 {
-	if (!FlipbookComponent) return;
+	if (!FlipbookComponent || !PieceDefinition || !PieceVisualsDefinition) return;
 
-	if (!PieceDefinition) return;
+	const FChessPieceAnimationSet* AnimationSet =
+		PieceVisualsDefinition->FindAnimationSet(
+			PieceDefinition->PieceType,
+			DisplayPlayerColor
+		);
 
-	if (PieceDefinition->MoveFlipbook)
+	if (AnimationSet && AnimationSet->MoveFlipbook)
 	{
 		FlipbookComponent->SetLooping(false);
-		FlipbookComponent->SetFlipbook(PieceDefinition->MoveFlipbook.Get());
+		FlipbookComponent->SetFlipbook(AnimationSet->MoveFlipbook.Get());
 		FlipbookComponent->PlayFromStart();
+		return;
 	}
-	else
-	{
-		PlayIdleVisual();
-	}
+	PlayIdleVisual();
 }
 
 void AChessPieceActor::PlayAttackVisual()
 {
-	if (!FlipbookComponent) return;
+	if (!FlipbookComponent || !PieceDefinition || !PieceVisualsDefinition) return;
 
-	if (!PieceDefinition) return;
+	const FChessPieceAnimationSet* AnimationSet =
+		PieceVisualsDefinition->FindAnimationSet(
+			PieceDefinition->PieceType,
+			DisplayPlayerColor
+		);
 
-	if (PieceDefinition->AttackFlipbook)
+	if (AnimationSet && AnimationSet->AttackFlipbook)
 	{
 		FlipbookComponent->SetLooping(false);
-		FlipbookComponent->SetFlipbook(PieceDefinition->AttackFlipbook.Get());
+		FlipbookComponent->SetFlipbook(AnimationSet->AttackFlipbook.Get());
 		FlipbookComponent->PlayFromStart();
+		return;
 	}
-	else
-	{
-		PlayIdleVisual();
-	}
+	PlayIdleVisual();
 }
 
 void AChessPieceActor::PlayDeathVisual()
 {
-	if (!FlipbookComponent) return;
+	if (!FlipbookComponent || !PieceDefinition || !PieceVisualsDefinition) return;
 
-	if (!PieceDefinition) return;
-
-	if (PieceDefinition->DeathFlipbook)
+	const FChessPieceAnimationSet* AnimationSet =
+		PieceVisualsDefinition->FindAnimationSet(
+			PieceDefinition->PieceType,
+			DisplayPlayerColor
+		);
+	
+	if (AnimationSet && AnimationSet->DeathFlipbook)
 	{
 		FlipbookComponent->SetLooping(false);
-		FlipbookComponent->SetFlipbook(PieceDefinition->DeathFlipbook.Get());
+		FlipbookComponent->SetFlipbook(AnimationSet->DeathFlipbook.Get());
 		FlipbookComponent->PlayFromStart();
 	}
 	else

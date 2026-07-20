@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "Core/ChessTypes.h"
 #include "Data/ChessPieceDefinition.h"
+#include "Data/ChessPieceVisualsDefinition.h"
 #include "ChessPieceActor.generated.h"
 
 class UPaperFlipbookComponent;
@@ -28,6 +29,9 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Piece")
 	TObjectPtr<UChessPieceDefinition> PieceDefinition = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Piece")
+	TObjectPtr<UChessPieceVisualsDefinition> PieceVisualsDefinition = nullptr;
 
 	// *****************
 	// VISUAL COMPONENTS
@@ -57,6 +61,7 @@ public:
 	void InitializePieceActor(
 		int32 InPieceID,
 		UChessPieceDefinition* InPIeceDefinition,
+		UChessPieceVisualsDefinition* InPieceVisualsDefinition,
 		const FChessPieceState& InitialState
 	);
 

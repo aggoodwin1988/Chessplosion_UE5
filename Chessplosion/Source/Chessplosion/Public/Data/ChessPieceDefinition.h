@@ -7,9 +7,10 @@
 #include "Core/ChessEnums.h"
 #include "ChessPieceDefinition.generated.h"
 
+// Remove class references after completing transition in editor
 class UPaperFlipbook;
 class UPaperFlipbookComponent;
-
+// Remove class references after completing transition in editor
 
 UCLASS(BlueprintType)
 class CHESSPLOSION_API UChessPieceDefinition : public UPrimaryDataAsset
@@ -39,16 +40,5 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
 	int32 ExplosionDamage = 1;
 
-	// Animation Flipbooks
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Animation")
-	TObjectPtr<UPaperFlipbook> IdleFlipbook = nullptr;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Animation")
-	TObjectPtr<UPaperFlipbook> MoveFlipbook = nullptr;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Animation")
-	TObjectPtr<UPaperFlipbook> AttackFlipbook = nullptr;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Animation")
-	TObjectPtr<UPaperFlipbook> DeathFlipbook = nullptr;
 };
