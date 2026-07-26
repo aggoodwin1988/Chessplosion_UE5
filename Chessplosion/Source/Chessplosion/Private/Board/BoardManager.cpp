@@ -3,6 +3,7 @@
 #include "Board/BoardTileActor.h"
 #include "ChessPieceActor.h"
 #include "Data/ChessPieceDefinition.h"
+#include "Data/ChessPieceVisualsDefinition.h"
 
 #include "Engine/World.h"
 
@@ -341,6 +342,7 @@ bool ABoardManager::SpawnPiece(
 
 	if (!bBoardInitialized) InitializeBoard();
 
+	// CHECKS: Definitions
 	if (PieceDefinition == nullptr)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("BoardManager: SpawnPiece failed. PieceDefinition is null."));
@@ -353,9 +355,40 @@ bool ABoardManager::SpawnPiece(
 		return false;
 	}
 
+	if (DefaultPieceVisualsDefinition == nullptr)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: SpawnPiece failed. DefaultPieceVisualsDefinition is invalid."));
+		return false;
+	}
+
+	if (!DefaultPieceVisualsDefinition->IsValidVisualsDefinition())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: SpawnPiece failed. DefaultPieceVisualsDefinition is invalid."));
+		return false;
+	}
+
 	if (PlayerColor == EPlayerColor::None)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("BoardManager: SpawnPiece failed. PlayerColor is None."));
+		return false;
+	}
+
+	const FChessPieceAnimationSet* InitialAnimationSet =
+		DefaultPieceVisualsDefinition->FindAnimationSet(
+			PieceDefinition->PieceType,
+			PlayerColor
+		);
+
+	if (InitialAnimationSet == nullptr || InitialAnimationSet->IdleFlipbook == nullptr)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: SpawnPiece failed. Missing idle visual for PieceType=%d PlayerColor=%d."),
+			static_cast<int32>(PieceDefinition->PieceType),
+			static_cast<int32>(PlayerColor)
+		);
+
 		return false;
 	}
 
@@ -444,7 +477,7 @@ bool ABoardManager::SpawnPiece(
 	PieceDefinitionsByID.Add(NewPieceID, PieceDefinition);
 
 	// Using AChessPieceActor's InitiallizePieceActor fxn, call it here:
-	SpawnedPieceActor->InitializePieceActor(NewPieceID, PieceDefinition, NewPieceState);
+	SpawnedPieceActor->InitializePieceActor(NewPieceID, PieceDefinition, DefaultPieceVisualsDefinition, NewPieceState);
 
 	OutPieceID = NewPieceID;
 

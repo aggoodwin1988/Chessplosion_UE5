@@ -11,6 +11,7 @@
 class ABoardTileActor;
 class AChessPieceActor;
 class UChessPieceDefinition;
+class UChessPieceVisualsDefinition;
 
 UCLASS()
 class CHESSPLOSION_API ABoardManager : public AActor
@@ -125,9 +126,6 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Config")
 	float TileSize = 100.0f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Config")
-	FVector2D PieceCenterOffsetInTileUnits = FVector2D(0.5f, -0.5f);
-
 	// NOTE: Enable after 6 standard piece definition assets are assigned below.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Setup")
 	bool bSpawnStandardPiecesOnBeginPlay = false;
@@ -146,6 +144,9 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Visuals")
 	TSubclassOf<AChessPieceActor> PieceActorClass;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Visuals")
+	TObjectPtr<UChessPieceVisualsDefinition> DefaultPieceVisualsDefinition = nullptr;
 
 	// *****************
 	// PIECE DEFINITIONS

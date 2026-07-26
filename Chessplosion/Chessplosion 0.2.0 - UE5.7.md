@@ -158,6 +158,12 @@ Purpose: Defines the limits of the playable area, dictating how objects interact
 | Cold War USSR / USA Pop cultures | Pop icons clash; Bruce Springsteen v Russian Chess Champion So-And-So, etc | Sounds silly but fun, speaks to CIA promoting absurd fine art to out-culture the Soviets |
 
 ### Piece Visuals (Table)
+#### Piece Visual Implementation Notes
+- Each standard piece type uses its own piece-specific flipbook set.
+- Flipbooks are organized by piece type and animation role: Idle, Move, Attack, and Death.
+- Early implementation may use one-frame debug idle flipbooks until final animation sets are produced.
+- Team ownership is represented through runtime tinting/material color rather than separate white/black piece flipbooks.
+- Piece silhouettes should remain readable at gameplay camera distance and fit within the tile anchor bounds.
 
 | **Piece** | **Asset Image** |
 | --------- | --------------- |
@@ -268,6 +274,10 @@ Runtime piece state stores mutable gameplay information:
 - Runtime modifiers or status effects
 
 ### Piece Definition Data
+`UChessPieceDefinition` stores piece-type-specific presentation references such as idle, move, attack, and death flipbooks. These assets define what kind of piece is being displayed.  
+  
+Team/player ownership color is not stored as separate white/black flipbook sets. Team color is applied at runtime by the piece actor using the piece's authoritative `EPlayerColor`.
+
 Piece definitions store static gameplay and presentation data:
 - Max health
 - Attack damage
@@ -597,11 +607,14 @@ Purpose: Applies approved board-state changes.
 Designated Unreal Type: `AChessPieceActor`
 ##### Responsibilities
 - Represent runtime visual piece actor
-- Display flipbook animations
-- Display piece materials
+	- Display flipbook animations
+	- Display piece materials
+	- Player team tinting based on authoritative `EPlayerColor` mirrored from `FChessPieceState`
 - React to gameplay events
 - Present damage and selection feedback
 
+###### Note: Team Tinting
+`BoardManager` may push updated runtime piece state into the actor during visual synchronization, but the actor owns the final visual application of flipbook playback, material/tint state, and selection feedback.
 ##### Presentation Ownership
 Piece actors may:
 - Play animations
@@ -612,6 +625,7 @@ Piece actors should **not**:
 - Determine legal movement
 - Determine combat outcomes
 - Determine match flow
+
 
 ## Input & Presentation Systems
 ### Input System
@@ -781,6 +795,16 @@ Secondary Platforms:
 - Minimize heavy mobile shader usage
 
 ## Testing Strategy
+
+### Smoke Tests
+During early board and piece implementation, testing will rely on lightweight smoke tests and debug harnesses to verify core systems such as board generation, piece spawning, movement, clearing, rebuilding, and visual synchronization.
+
+### Formal Test Bench
+A full formal test bench will be created after the project supports baseline standard chess gameplay. This includes full initial board setup, two-team piece spawning, legal movement for all standard chess pieces, captures, turn order, check/checkmate or equivalent win/loss handling, and board reset behavior.
+
+### Advanced Test Bench
+Once standard chess is stable, the test bench will be expanded to cover Chessplosion-specific mechanics, including explosions, combat resolution, damage, chain reactions, special abilities, altered win/loss conditions, and related visual/audio feedback.
+
 #### Unit Testing
 - Move validation
 - Combat resolution
@@ -982,7 +1006,20 @@ Purpose: Regular meetings & consistent communication will be maintained to track
 Purpose: Reserved for reference and ancillary information related to development process on this project.
 ## Coding Conventions
 
-### Unreal Prefixes (Table)
+### Unreal Editor
+
+#### Naming Convention
+Typically, files, assets, etc, should follow this general format:
+`[PREFIX]_[OWNER]_[TYPE]_[INDEX]/[VARIANT]`
+- Required:
+	- `PREFIX`: Asset type
+	- `OWNER`: Which object this belongs to; most will be `Piece`.
+	- `TYPE`: What is this asset for; most will be sprites and flipbooks, so the relevant animation name, `Idle`, `Attack`, etc.
+- Optional:
+	- `INDEX`: If a sprite frame or item w/in a collection, which item is it?
+	- `VARIANT`: If there are multiple version of this asset, specify which; i.e. `Attack_Slow` v. `Attack_Fast`
+
+#### Prefixes (Table)
 
 | **PREFIX** | **TYPE / USAGE**            | **NOTES / EXAMPLES**                                                                                      |
 | ---------- | --------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -992,9 +1029,9 @@ Purpose: Reserved for reference and ancillary information related to development
 | **MAT_**   | Material                    | `MAT_BoardTile`, `MAT_ChessPieceIdle`                                                                     |
 | **MI_**    | Material Instance           | `MI_BoardTile_Highlight`, `MI_ChessPieceRed`                                                              |
 | **TX_**    | Texture                     | `TX_BoardPattern`, `TX_ChessPieceSpriteSheet`                                                             |
-| **SP_**    | Sprite                      | `SP_ChessPiecePawn`, `SP_PieceHighlight`                                                                  |
+| **SP_**    | Sprite                      | `SP_[Piece]_[Action]_[Frame#]_[Variant]`:`SP_Pawn_Move_02`                                                |
 | **TP_**    | Texture Parameter / Map     | `TP_BaseColor`, `TP_Normal`                                                                               |
-| **FB_**    | Flipbook                    | `FB_IdlePawn`, `FB_MoveKnight`, `FB_AttackRook`                                                           |
+| **FB_**    | Flipbook                    | `FB_[Piece]_[Action]_[Variant]`:`FB_Pawn_Attack_Debug` *("Variant" optional)*                             |
 | **SC_**    | Sound Cue                   | `SC_Move`, `SC_Explosion`                                                                                 |
 | **SS_**    | Sound Wave                  | `SSMoveFootstep`, `SSExplosionHit`                                                                        |
 | **PS_**    | Particle Sys. / Niagara     | `PSExplosion`, `PSMoveTrail`                                                                              |
@@ -1012,7 +1049,9 @@ Purpose: Reserved for reference and ancillary information related to development
 | **D**      | Debug / Tool                | `DDamageVisualizer`, `DMoveChecker`                                                                       |
 | **b**      | Boolean Variable            | `bIsAttack`, `bIsCapture`                                                                                 |
 
+#### Smoke Tests
 
+---
 ### Comments
 #### Vestigial Code
 1. Mark It

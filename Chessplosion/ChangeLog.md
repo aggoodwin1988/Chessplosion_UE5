@@ -5,6 +5,18 @@ custom-width: 85
 
 ## [Unreleased]
 
+# Saturday, 6.27.2026
+
+### 🟢 Added
+- Black Knight Idle Chewing animation
+### 🟡 Changed / Optimized
+- 
+### 🔴 Fixed
+- 
+### ⚪ Removed / Deprecated
+- 
+
+--- 
 
 # Friday, 6.26.2026
 
@@ -21,7 +33,7 @@ custom-width: 85
 
 ### ⚪ Removed / Deprecated
 - Deprecated the oversized pawn placeholder visual for board testing.
-
+---
 # Monday, 6.22.2026
 ### 🟢 Added
 - - Coded standard chess starting setup with all 32 pieces spawning on game start.
@@ -39,4 +51,4 @@ custom-width: 85
 ### ⚪ Removed / Deprecated
 - - Fixed piece spawn alignment so pieces now appear centered on their tiles.
 - Verified `ClearBoard()`, `RebuildBoard()`, and `InitializeStandardStartingPieces()` work during runtime testing.
-
+---
