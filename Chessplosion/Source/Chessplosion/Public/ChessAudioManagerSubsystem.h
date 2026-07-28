@@ -2,11 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
-#include "ChessSettingsSaveGame.h"
+#include "Subsys/ChessSaveManagerSubsystem.h"
 #include "ChessAudioManagerSubsystem.generated.h"
 
 class UAudioComponent;
 class UChessAudioDataAsset;
+class UChessSaveManagerSubsystem;
 class USoundBase;
 
 UCLASS()
@@ -100,8 +101,6 @@ private:
 	UPROPERTY()
 	TObjectPtr<UChessAudioDataAsset> AudioDataAsset;
 
-	UPROPERTY()
-	TObjectPtr<UChessSettingsSaveGame> CurrentSaveGame;
 
 	UPROPERTY()
 	float MasterVolume;
@@ -121,7 +120,6 @@ private:
 	UPROPERTY()
 	TObjectPtr<UAudioComponent> MusicAudioComponent;
 
-	static const FString SaveSlotName;
 
-	static const int32 UserIndex;
+	UChessSaveManagerSubsystem* GetSaveManager() const;
 };

@@ -3,17 +3,14 @@
 #include "ChessSettingsSaveGame.h"
 #include "Components/AudioComponent.h"
 #include "Data/ChessAudioDataAsset.h"
+#include "Data/ChessAudioSettings.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
-#include "Data/ChessAudioSettings.h"
-
-const FString UChessAudioManagerSubsystem::SaveSlotName = TEXT("ChessplosionSaveSlot");
-const int32 UChessAudioManagerSubsystem::UserIndex = 0;
+#include "SubSys/ChessSaveManagerSubsystem.h"
 
 UChessAudioManagerSubsystem::UChessAudioManagerSubsystem()
 {
 	AudioDataAsset = nullptr;
-	CurrentSaveGame = nullptr;
 
 	MasterVolume = 1.0f;
 	MusicVolume = 1.0f;
@@ -28,10 +25,29 @@ void UChessAudioManagerSubsystem::Initialize(FSubsystemCollectionBase& Collectio
 {
 	Super::Initialize(Collection);
 
+	// I need the save manager initialized before I try to load audio settings.
+	Collection.InitializeDependency<UChessSaveManagerSubsystem>();
+
 	LoadAudioSettings();
 	InitializeAudioDataAsset();
 
 	UE_LOG(LogTemp, Log, TEXT("ChessAudioManagerSubsystem initialized."));
+}
+
+UChessSaveManagerSubsystem* UChessAudioManagerSubsystem::GetSaveManager() const
+{
+	if (!GetGameInstance())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("ChessAudioManagerSubsystem cannot access SaveManager because GameInstance is null.")
+		);
+
+		return nullptr;
+	}
+
+	return GetGameInstance()->GetSubsystem<UChessSaveManagerSubsystem>();
 }
 
 void UChessAudioManagerSubsystem::SetAudioDataAsset(UChessAudioDataAsset* NewAudioDataAsset)
@@ -40,11 +56,21 @@ void UChessAudioManagerSubsystem::SetAudioDataAsset(UChessAudioDataAsset* NewAud
 
 	if (!AudioDataAsset)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("ChessAudioManagerSubsystem received a null AudioDataAsset."));
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("ChessAudioManagerSubsystem received a null AudioDataAsset.")
+		);
+
 		return;
 	}
 
-	UE_LOG(LogTemp, Log, TEXT("ChessAudioManagerSubsystem audio data asset set to '%s'."), *AudioDataAsset->GetName());
+	UE_LOG(
+		LogTemp,
+		Log,
+		TEXT("ChessAudioManagerSubsystem audio data asset set to '%s'."),
+		*AudioDataAsset->GetName()
+	);
 
 	ValidateAudioDataAsset();
 }
@@ -58,7 +84,12 @@ bool UChessAudioManagerSubsystem::ValidateAudioDataAsset() const
 {
 	if (!AudioDataAsset)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("ChessAudioManagerSubsystem cannot validate audio data because AudioDataAsset is null."));
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("ChessAudioManagerSubsystem cannot validate audio data because AudioDataAsset is null.")
+		);
+
 		return false;
 	}
 
@@ -67,32 +98,37 @@ bool UChessAudioManagerSubsystem::ValidateAudioDataAsset() const
 
 void UChessAudioManagerSubsystem::LoadAudioSettings()
 {
-	if (UGameplayStatics::DoesSaveGameExist(SaveSlotName, UserIndex))
+	UChessSaveManagerSubsystem* SaveManager = GetSaveManager();
+
+	if (!SaveManager)
 	{
-		CurrentSaveGame = Cast<UChessSettingsSaveGame>(
-			UGameplayStatics::LoadGameFromSlot(SaveSlotName, UserIndex)
-		);
-	}
-	else
-	{
-		CurrentSaveGame = Cast<UChessSettingsSaveGame>(
-			UGameplayStatics::CreateSaveGameObject(UChessSettingsSaveGame::StaticClass())
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Failed to load audio settings because SaveManager is unavailable.")
 		);
 
-		SaveAudioSettings();
-	}
-
-	if (!CurrentSaveGame)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Failed to load or create ChessSettingsSaveGame."));
 		return;
 	}
 
-	MasterVolume = CurrentSaveGame->MasterVolume;
-	MusicVolume = CurrentSaveGame->MusicVolume;
-	SFXVolume = CurrentSaveGame->SFXVolume;
-	UIVolume = CurrentSaveGame->UIVolume;
-	bIsMuted = CurrentSaveGame->bIsMuted;
+	UChessSettingsSaveGame* SettingsSaveGame = SaveManager->GetSettingsSaveGame();
+
+	if (!SettingsSaveGame)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Failed to load audio settings because SettingsSaveGame is null.")
+		);
+
+		return;
+	}
+
+	MasterVolume = SettingsSaveGame->MasterVolume;
+	MusicVolume = SettingsSaveGame->MusicVolume;
+	SFXVolume = SettingsSaveGame->SFXVolume;
+	UIVolume = SettingsSaveGame->UIVolume;
+	bIsMuted = SettingsSaveGame->bIsMuted;
 
 	UE_LOG(
 		LogTemp,
@@ -108,36 +144,52 @@ void UChessAudioManagerSubsystem::LoadAudioSettings()
 
 void UChessAudioManagerSubsystem::SaveAudioSettings()
 {
-	if (!CurrentSaveGame)
-	{
-		CurrentSaveGame = Cast<UChessSettingsSaveGame>(
-			UGameplayStatics::CreateSaveGameObject(UChessSettingsSaveGame::StaticClass())
-		);
-	}
+	UChessSaveManagerSubsystem* SaveManager = GetSaveManager();
 
-	if (!CurrentSaveGame)
+	if (!SaveManager)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Failed to save audio settings because CurrentSaveGame is null."));
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Failed to save audio settings because SaveManager is unavailable.")
+		);
+
 		return;
 	}
 
-	CurrentSaveGame->MasterVolume = MasterVolume;
-	CurrentSaveGame->MusicVolume = MusicVolume;
-	CurrentSaveGame->SFXVolume = SFXVolume;
-	CurrentSaveGame->UIVolume = UIVolume;
-	CurrentSaveGame->bIsMuted = bIsMuted;
+	UChessSettingsSaveGame* SettingsSaveGame = SaveManager->GetSettingsSaveGame();
 
-	const bool bSaveSucceeded = UGameplayStatics::SaveGameToSlot(CurrentSaveGame, SaveSlotName, UserIndex);
-
-	if (!bSaveSucceeded)
+	if (!SettingsSaveGame)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Failed to save audio settings to slot '%s'."), *SaveSlotName);
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Failed to save audio settings because SettingsSaveGame is null.")
+		);
+
+		return;
+	}
+
+	SettingsSaveGame->MasterVolume = MasterVolume;
+	SettingsSaveGame->MusicVolume = MusicVolume;
+	SettingsSaveGame->SFXVolume = SFXVolume;
+	SettingsSaveGame->UIVolume = UIVolume;
+	SettingsSaveGame->bIsMuted = bIsMuted;
+
+	if (!SaveManager->SaveSettings())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("ChessAudioManagerSubsystem failed to persist audio settings through SaveManager.")
+		);
 	}
 }
 
 void UChessAudioManagerSubsystem::SetMasterVolume(float NewVolume)
 {
 	MasterVolume = FMath::Clamp(NewVolume, 0.0f, 1.0f);
+
 	ApplyMusicVolume();
 	SaveAudioSettings();
 }
@@ -145,6 +197,7 @@ void UChessAudioManagerSubsystem::SetMasterVolume(float NewVolume)
 void UChessAudioManagerSubsystem::SetMusicVolume(float NewVolume)
 {
 	MusicVolume = FMath::Clamp(NewVolume, 0.0f, 1.0f);
+
 	ApplyMusicVolume();
 	SaveAudioSettings();
 }
@@ -152,18 +205,21 @@ void UChessAudioManagerSubsystem::SetMusicVolume(float NewVolume)
 void UChessAudioManagerSubsystem::SetSFXVolume(float NewVolume)
 {
 	SFXVolume = FMath::Clamp(NewVolume, 0.0f, 1.0f);
+
 	SaveAudioSettings();
 }
 
 void UChessAudioManagerSubsystem::SetUIVolume(float NewVolume)
 {
 	UIVolume = FMath::Clamp(NewVolume, 0.0f, 1.0f);
+
 	SaveAudioSettings();
 }
 
 void UChessAudioManagerSubsystem::SetMuted(bool bNewMuted)
 {
 	bIsMuted = bNewMuted;
+
 	ApplyMusicVolume();
 	SaveAudioSettings();
 }
@@ -176,7 +232,9 @@ void UChessAudioManagerSubsystem::ToggleMute()
 	{
 		return;
 	}
-	// TODO: Get Game Context to decide whiich music to play , for now just play menu music
+
+	// TODO: I need game context here to determine which music should play.
+	// For now I play the menu music when audio is unmuted.
 	PlayMusic(AudioDataAsset ? AudioDataAsset->GetMenuMusic() : nullptr);
 }
 
@@ -194,7 +252,12 @@ void UChessAudioManagerSubsystem::PlayUISound(USoundBase* Sound)
 
 	if (!Sound)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("PlayUISound called with null Sound."));
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("PlayUISound called with null Sound.")
+		);
+
 		return;
 	}
 
@@ -207,7 +270,12 @@ USoundBase* UChessAudioManagerSubsystem::GetForwardNavigationSound() const
 {
 	if (!AudioDataAsset)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Cannot get ForwardNavigationSound because AudioDataAsset is null."));
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Cannot get ForwardNavigationSound because AudioDataAsset is null.")
+		);
+
 		return nullptr;
 	}
 
@@ -218,7 +286,12 @@ USoundBase* UChessAudioManagerSubsystem::GetBackwardNavigationSound() const
 {
 	if (!AudioDataAsset)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Cannot get BackwardNavigationSound because AudioDataAsset is null."));
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Cannot get BackwardNavigationSound because AudioDataAsset is null.")
+		);
+
 		return nullptr;
 	}
 
@@ -229,7 +302,12 @@ USoundBase* UChessAudioManagerSubsystem::GetActionNotAllowedSound() const
 {
 	if (!AudioDataAsset)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Cannot get ActionNotAllowedSound because AudioDataAsset is null."));
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Cannot get ActionNotAllowedSound because AudioDataAsset is null.")
+		);
+
 		return nullptr;
 	}
 
@@ -265,18 +343,33 @@ void UChessAudioManagerSubsystem::PlayMusic(USoundBase* Sound)
 
 	if (!Sound)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("PlayMusic called with null Sound."));
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("PlayMusic called with null Sound.")
+		);
+
 		return;
 	}
 
 	StopMusic();
 
 	const float FinalVolume = MasterVolume * MusicVolume;
-	MusicAudioComponent = UGameplayStatics::SpawnSound2D(this, Sound, FinalVolume);
+
+	MusicAudioComponent = UGameplayStatics::SpawnSound2D(
+		this,
+		Sound,
+		FinalVolume
+	);
 
 	if (!MusicAudioComponent)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Failed to spawn music audio component for '%s'."), *Sound->GetName());
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Failed to spawn music audio component for '%s'."),
+			*Sound->GetName()
+		);
 	}
 }
 
@@ -288,7 +381,6 @@ void UChessAudioManagerSubsystem::StopMusic()
 	}
 
 	MusicAudioComponent->Stop();
-	
 }
 
 void UChessAudioManagerSubsystem::PlaySFXSound(USoundBase* Sound)
@@ -300,7 +392,12 @@ void UChessAudioManagerSubsystem::PlaySFXSound(USoundBase* Sound)
 
 	if (!Sound)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("PlaySFXSound called with null Sound."));
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("PlaySFXSound called with null Sound.")
+		);
+
 		return;
 	}
 
@@ -311,33 +408,58 @@ void UChessAudioManagerSubsystem::PlaySFXSound(USoundBase* Sound)
 
 void UChessAudioManagerSubsystem::InitializeAudioDataAsset()
 {
-	UE_LOG(LogTemp, Warning, TEXT("InitializeAudioDataAsset() was called."));
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("InitializeAudioDataAsset() was called.")
+	);
 
 	const UChessAudioSettings* AudioSettings = GetDefault<UChessAudioSettings>();
 
 	if (!IsValid(AudioSettings))
 	{
-		UE_LOG(LogTemp, Error, TEXT("ChessAudioManagerSubsystem: AudioSettings is invalid."));
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("ChessAudioManagerSubsystem: AudioSettings is invalid.")
+		);
+
 		return;
 	}
 
 	if (AudioSettings->DefaultAudioDataAsset.IsNull())
 	{
-		UE_LOG(LogTemp, Error, TEXT("ChessAudioManagerSubsystem: DefaultAudioDataAsset is not set in Project Settings."));
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("ChessAudioManagerSubsystem: DefaultAudioDataAsset is not set in Project Settings.")
+		);
+
 		return;
 	}
 
-	UChessAudioDataAsset* LoadedAudioDataAsset = AudioSettings->DefaultAudioDataAsset.LoadSynchronous();
+	UChessAudioDataAsset* LoadedAudioDataAsset =
+		AudioSettings->DefaultAudioDataAsset.LoadSynchronous();
 
 	if (!IsValid(LoadedAudioDataAsset))
 	{
-		UE_LOG(LogTemp, Error, TEXT("ChessAudioManagerSubsystem: Failed to load DefaultAudioDataAsset."));
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("ChessAudioManagerSubsystem: Failed to load DefaultAudioDataAsset.")
+		);
+
 		return;
 	}
 
 	AudioDataAsset = LoadedAudioDataAsset;
 
-	UE_LOG(LogTemp, Log, TEXT("ChessAudioManagerSubsystem: Loaded audio data asset successfully: %s"), *AudioDataAsset->GetName());
+	UE_LOG(
+		LogTemp,
+		Log,
+		TEXT("ChessAudioManagerSubsystem: Loaded audio data asset successfully: %s"),
+		*AudioDataAsset->GetName()
+	);
 }
 
 void UChessAudioManagerSubsystem::ApplyMusicVolume()
@@ -347,6 +469,8 @@ void UChessAudioManagerSubsystem::ApplyMusicVolume()
 		return;
 	}
 
-	const float FinalVolume = bIsMuted ? 0.0f : MasterVolume * MusicVolume;
+	const float FinalVolume =
+		bIsMuted ? 0.0f : MasterVolume * MusicVolume;
+
 	MusicAudioComponent->SetVolumeMultiplier(FinalVolume);
 }

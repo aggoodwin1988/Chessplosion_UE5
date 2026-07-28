@@ -6,6 +6,7 @@ UChessSettingsSaveGame::UChessSettingsSaveGame()
 	MusicVolume = 1.0f;
 	SFXVolume = 1.0f;
 	UIVolume = 1.0f;
+	UIBrightness = 1.0f;
 	bIsMuted = false;
 
 	SelectedDifficulty = EDifficultyLevel::None; // Default difficulty level will be set when game mode is selected

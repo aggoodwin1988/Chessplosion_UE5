@@ -27,6 +27,9 @@ public:
 	float UIVolume;
 
 	UPROPERTY(BlueprintReadWrite, Category = "Settings")
+	float UIBrightness;
+
+	UPROPERTY(BlueprintReadWrite, Category = "Settings")
 	bool bIsMuted;
 
 	UPROPERTY(BlueprintReadWrite, Category = "Settings")
