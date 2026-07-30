@@ -33,6 +33,9 @@ public:
 	bool bIsMuted;
 
 	UPROPERTY(BlueprintReadWrite, Category = "Settings")
+	float Brightness;
+
+	UPROPERTY(BlueprintReadWrite, Category = "Settings")
 	EDifficultyLevel SelectedDifficulty;
 
 };

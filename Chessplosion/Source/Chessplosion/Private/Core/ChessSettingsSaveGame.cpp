@@ -8,6 +8,7 @@ UChessSettingsSaveGame::UChessSettingsSaveGame()
 	UIVolume = 1.0f;
 	UIBrightness = 1.0f;
 	bIsMuted = false;
+	Brightness = 2.2f; // Default brightness value
 
 	SelectedDifficulty = EDifficultyLevel::None; // Default difficulty level will be set when game mode is selected
 

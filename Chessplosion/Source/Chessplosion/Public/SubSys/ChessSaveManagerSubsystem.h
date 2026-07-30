@@ -23,6 +23,7 @@ public:
 	bool SaveSettings();
 
 
+
 private:
 	void LoadOrCreateSettingsSaveGame();
 
@@ -31,4 +32,5 @@ private:
 
 	static const FString SaveSlotName;
 	static const int32 UserIndex;
+
 };
