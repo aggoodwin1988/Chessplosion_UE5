@@ -4,7 +4,7 @@ custom-width: 80
 
 | Title        | Version | Date      | Engine       | Platform |
 | ------------ | ------- | --------- | ------------ | -------- |
-| Chessplosion | 0.1.0.0 | 5/11/2026 | UE 5.7 / C++ | Android  |
+| Chessplosion | 0.2.2   | 8/10/2026 | UE 5.7 / C++ | Android  |
 
 ###### Revision Log
 
@@ -14,6 +14,7 @@ custom-width: 80
 | 0.1.1   | 4/24/2026 | Document exported to PDF for Review   |
 | 0.2.0   | 5/11/2026 | Unity -> Unreal Engine 5.7 Conversion |
 | 0.2.1   | 5/18/2026 | Unreal Engine 5.7                     |
+| 0.2.2   | 8/10/2026 | Primary chess mechanics architecture, ownership contracts, coordinate convention, and milestone alignment |
 
 ---
 ```toc
@@ -241,29 +242,50 @@ Visual actors, UI, audio, and VFX react to gameplay state changes.
 | Presentation Systems | Visual / audio / UI feedback                 |
 ## Gameplay Data Model
 ### Runtime Gameplay Data
-Runtime gameplay data stores mutable gameplay state.
+Runtime gameplay data stores mutable gameplay state. This data is authoritative and should remain independent from presentation assets, selected cosmetics, animation playback, audio, VFX, and live actor references.
 
 Core Runtime Types:
 - `FBoardCoordinate`
 - `FBoardTileData`
 - `FChessPieceState`
+- `FChessPosition`
 - `FChessMove`
 - `FMoveResult`
 - `FCombatResult`
 - `FMatchStateData`
 
+### Logical Position Snapshots
+`FChessPosition` is a temporary, presentation-independent view of the current logical position used by the rules system, AI, save/load reconstruction, and deterministic simulation.
+
+The release-oriented representation should provide:
+- Piece runtime state without Actor, UObject, animation, audio, VFX, or UI references
+- A fixed 64-square occupancy lookup for constant-time board queries
+- The rule metadata required by the active rules profile, including active player and special-move state when implemented
+- Cheap copying for move simulation without duplicating the authoritative live board permanently
+
+`ABoardManager` remains authoritative during a live match. Building a position snapshot does not create a second persistent owner of board state.
+
+### Move Intent and Resolved Outcome
+`FChessMove` describes an approved action intent: origin, destination, moving piece, target piece when present, move type, and special-move metadata.
+
+An attack and a capture are not universally equivalent:
+- In Standard Chess, an attack on an enemy-occupied destination resolves as a capture.
+- In Chessplosion, an attack initiates combat; the defender may survive, be defeated, explode, or cause additional board changes.
+
+Defeat, capture, damage, explosion, ricochet, and final board mutations belong in `FMoveResult` and `FCombatResult`, not as assumed outcomes in the move request.
+
 ### Static Gameplay Data
-Static gameplay data stores designer-authored tuning and presentation references.
+Static gameplay data stores designer-authored gameplay tuning, configuration, and presentation package references.
 
 Core Static Types:
-- `UChessPieceDefinition`
-- `UMatchConfiguration`
-- Cosmetic Definitions
+- `UChessPieceDefinition` - piece gameplay definition data
+- `UMatchConfiguration` - match setup, rules, and gameplay configuration
+- `UChessPieceSkinDefinition` - piece visual skin/cosmetic package
 - Audio Cue Definitions
 - VFX Definitions
 
 ### Runtime Piece State
-Runtime piece state stores mutable gameplay information:
+Runtime piece state stores mutable gameplay information for an active piece during a match:
 - Piece ID
 - Piece type
 - Owning player color
@@ -273,23 +295,71 @@ Runtime piece state stores mutable gameplay information:
 - Alive/dead state
 - Runtime modifiers or status effects
 
+Runtime piece state should not store:
+- Flipbook references
+- Sprite references
+- Cosmetic skin references
+- Audio/VFX asset references
+- Live actor-only presentation state
 ### Piece Definition Data
-`UChessPieceDefinition` stores piece-type-specific presentation references such as idle, move, attack, and death flipbooks. These assets define what kind of piece is being displayed.  
-  
-Team/player ownership color is not stored as separate white/black flipbook sets. Team color is applied at runtime by the piece actor using the piece's authoritative `EPlayerColor`.
-
-Piece definitions store static gameplay and presentation data:
+`UChessPieceDefinition` stores static gameplay data for a chess piece type and defines what the piece is and how it behaves in gameplay:
+- Piece Type
 - Max health
 - Attack damage
 - Explosion damage
 - Movement profile
-- Flipbook references
-- Material references
-- Audio references
-- VFX references
+- Combat Tuning
 - AI evaluation values
 
+`UChessPieceDefinition` should not be duplicated by player color or cosmetic skin. For example, the project should use one `DA_Pawn` gameplay definition, not separate `DA_WhitePawn`, `DA_BlackPawn`, `DA_ClassicPawn`, or `DA_FantasyPawn` gameplay definitions.
 
+### Piece Skin Definition Data
+
+`UChessPieceVisualsDefinition` stores presentation references for a scalable piece visual set and defines how a piece should look and animate under a specific skin/cosmetic package.
+
+A skin definition maps:
+- Piece Type + Player Color + Animation Role -> `Presentation Asset`
+Thus:
+- Pawn + Black + Idle -> `FB_BPawn_Idle`
+
+`UChessPieceVisualsDefinition`
+- Skin ID
+- Display Name
+- Piece-type animation sets
+- Color-specific animation sets
+- Flipbooks
+	- Idle
+	- Attack
+	- Moving
+	- Death
+- Optional material or palette references
+- Optional cosmetic metadata
+
+### Runtime Color vs. Visual Skin
+`EPlayerColor` remains authoritative gameplay state. It identifies which player owns a piece and is used for turn logic, selection rules, move legality, capture rules, and team ownership.
+
+`UChessPieceSkinDefinition` determines how that runtime color is presented visually. A skin may represent White and Black using:
+
+- Separate white/black flipbooks
+- A shared neutral flipbook with runtime tinting
+- Material or palette swaps
+- Any later cosmetic system that preserves the same gameplay ownership model
+
+The piece actor should not decide ownership. It receives authoritative state from gameplay systems, then uses the active skin definition and mirrored `EPlayerColor` to select the correct visual presentation.
+
+### Data Ownership Rule
+
+- Gameplay identity and rules belong to `UChessPieceDefinition`.
+
+- Visual identity and cosmetic variation belong to `UChessPieceSkinDefinition`.
+
+- Runtime ownership and mutable match state belong to `FChessPieceState`.
+
+The active board or match setup should provide the currently selected skin to spawned piece actors so visuals can be swapped without duplicating gameplay definitions or loading every possible cosmetic set.
+
+Team/player ownership color is not stored as separate white/black flipbook sets. Team color is applied at runtime by the piece actor using the piece's authoritative `EPlayerColor`.
+
+---
 ## Manager Relationship Contracts
 #### Separation Rule
 - `GameMode` controls match flow
@@ -308,11 +378,9 @@ Piece definitions store static gameplay and presentation data:
 - Convert board coordinates to world positions
 - Clear or request board-facing visual updates
 
-#### `BoardManager` -> `GameMode
-`
+#### `BoardManager` -> `GameMode`
 `BoardManager` may report:
 - Board initialization completion
-- Tile or piece selection results
 - Move execution completion
 - Piece lookup results
 - Board-space utility results
@@ -402,19 +470,23 @@ Primary Role: Owns match flow, turn sequencing, and high-level match authority.
 | `bIsGameOver`               | Prevents further match input                |
 #### Candidate Public API
 
-| **Methods**                                             | **Purpose**                                |
-| ------------------------------------------------------- | ------------------------------------------ |
-| `StartMatch(UMatchConfiguration* Config)`               | Starts a new match using match config data |
-| `RequestSelectPiece(int32 PieceId)`                     | Attempts to select a piece                 |
-| `RequestMove(const FBoardCoordinate& TargetCoordinate)` | Attempts to move selected piece            |
-| `RequestPromotion(EPieceType PromotionType)`            | Resolves promotion selection               |
-| `PauseMatch()`                                          | Pauses match flow                          |
-| `ResumeMatch()`                                         | Resumes match flow                         |
-| `RestartMatch()`                                        | Restarts current match                     |
-| `Resign(EPlayerColor ResigningPlayer)`                  | Ends match by resignation                  |
+| **Methods**                                                        | **Purpose**                                                        |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `StartMatch(UMatchConfiguration* Config)`                          | Starts a new match using match config data                         |
+| `RequestBoardInteraction(const FBoardCoordinate& Coordinate)`      | Interprets one player-selected board coordinate                    |
+| `RequestMove(const FChessMove& Move)`                              | Accepts a validated move request from player or AI control         |
+| `RequestPromotion(EPieceType PromotionType)`                       | Resolves promotion selection                                       |
+| `PauseMatch()`                                                     | Pauses match flow                                                   |
+| `ResumeMatch()`                                                    | Resumes match flow                                                  |
+| `RestartMatch()`                                                   | Restarts current match                                              |
+| `Resign(EPlayerColor ResigningPlayer)`                             | Ends match by resignation                                           |
+
+`AChessGameMode` should use one centralized `SetMatchState(EMatchState NewState)` path to validate state transitions and broadcast `OnMatchStateChanged`. Match input is accepted only in states that explicitly permit it.
 
 ### RuleSystem (Table)
 Purpose: Central authority for gameplay legality and movement evaluation.
+
+Implementation direction: a stateless plain C++ rules engine that operates on `FChessPosition`. It must not depend on live world Actors, visual tiles, or presentation state.
 ##### Responsibilities
 - Validate legal movement
 - Generate legal moves
@@ -434,17 +506,8 @@ Purpose: Central authority for gameplay legality and movement evaluation.
 |                       | Castling eligibility                                                             |
 |                       | En passant elegibility                                                           |
 |                       | Promotion eligibility                                                            |
-|   ***Combat Rules***    |                                                                                  |
-|                       | Piece entering an enemy-occupied tile initiates an attack/capture sequence       |
-|                       | Defender takes direct damage from the attacker                                   |
-|                       | If defender HP reaches 0, defender is removed                                    |
-|                       | Defender removal triggers capture explosion                                      |
-|                       | Adjacent pieces in explosion range take AOE damage                               |
-|                       | AOE may affect friendly or enemy pieces unless later balance rules override it   |
 |  ***End Conditions***   |                                                                                  |
-|                       | King mated / attacked -> immediate loss                                          |
 |                       | Resignation -> immediate loss                                                    |
-|                       | No legal moves -> unresolved until check/checkmate/stalemate system is finalized |
 |                       | Check                                                                            |
 |                       | Checkmate                                                                        |
 |                       | Stalemate                                                                        |
@@ -563,14 +626,19 @@ Primary Role: Represents one visible board tile in the game world.
 - Danger/check indicators
 - Last-move indicators
 #### Coordinate Convention
-- `(0,0)` = bottom-left from Black's perspective
-- `x` increases from left-to-right
-- `y` increases bottom-to-top
+- `(0,0) = a1`, the bottom-left square from White's perspective
+- `X = 0...7` maps to files `a...h`
+- `Y = 0...7` maps to ranks `1...8`
+- White begins on ranks `1/2` and moves toward increasing `Y`
+- Black begins on ranks `8/7` and moves toward decreasing `Y`
+- White queen begins at `(3,0)` and White king begins at `(4,0)`
 
 Gameplay coordinates must remain independent from:
 - Camera orientation
 - Screen orientation
 - World transforms
+
+If a camera or board presentation requires the board to appear mirrored, the mirroring occurs only in coordinate-to-world presentation mapping. Rules, notation, AI, save data, and debugging continue to use canonical coordinates.
 
 #### Piece Registry
 Purpose: Tracks all active runtime pieces and supports fast lookup by:
@@ -606,15 +674,21 @@ Purpose: Applies approved board-state changes.
 #### Piece Actor
 Designated Unreal Type: `AChessPieceActor`
 ##### Responsibilities
-- Represent runtime visual piece actor
-	- Display flipbook animations
-	- Display piece materials
-	- Player team tinting based on authoritative `EPlayerColor` mirrored from `FChessPieceState`
-- React to gameplay events
-- Present damage and selection feedback
+- Represent one runtime visual piece actor.
+- Display flipbook animations selected from the active `UChessPieceVisualsDefinition`.
+- Mirror authoritative piece state pushed by `BoardManager` or other gameplay authorities.
+- Use mirrored `EPlayerColor` to choose correct player-color visual set from active skin.
+- Display selection, damage, death, and other presentation feedback.
 
 ###### Note: Team Tinting
-`BoardManager` may push updated runtime piece state into the actor during visual synchronization, but the actor owns the final visual application of flipbook playback, material/tint state, and selection feedback.
+`AChessPieceActor` does not determine ownership, legal movement, combat outcomes, or match flow. It receives authoritative runtime state, including `PieceType` and `EPlayerColor`, then resolves presentation using the active skin definition.
+
+##### Expected Lookup Pattern
+- Active Skin + Piece Type + Player Color + Animation Role
+Thus
+- `DA_DefaultChessSkin` + `Pawn` + `Black` + `Idle` -> `FB_BPawn_Idle`
+This allows player-selectable skins without duplicating gameplay data per color, faction, or cosmetic set.
+
 ##### Presentation Ownership
 Piece actors may:
 - Play animations
@@ -635,7 +709,12 @@ Primary Ownership: `APlayerController`
 - Receive touch/mouse input
 - Convert screen input into world interaction
 - Resolve board hit results
-- Submit interaction requests to gameplay systems
+- Convert a hit tile into `FBoardCoordinate`
+- Submit coordinate-based interaction requests to `AChessGameMode`
+
+The PlayerController must not decide whether an interaction means select, move, attack, or reject. That decision belongs to `AChessGameMode` using the current match state, active player, selected piece, and legal moves.
+
+Tile Actor pointers are presentation details and should not cross the input/gameplay boundary. Board selection should use a dedicated query-only `BoardSelection` trace channel or collision profile so pieces, VFX, and environment geometry cannot accidentally block tile interaction.
 
 ### Tile Highlighting
 Purpose: Present gameplay information visually without affecting gameplay legality.
@@ -728,6 +807,7 @@ Purpose: Decouple gameplay logic from presentation systems.
 | **Core Events**        |
 | ---------------------- |
 | `OnMatchStarted`       |
+| `OnMatchStateChanged`  |
 | `OnTurnChanged`        |
 | `OnPieceSelected`      |
 | `OnPieceDeselected`    |
@@ -745,7 +825,9 @@ Purpose: Decouple gameplay logic from presentation systems.
 | `OnMatchResumed`       |
 
 #### Event Rules
-- Gameplay systems emit events after authoritative state changes.
+- `AChessGameMode` owns match-flow event sequencing.
+- Request events indicate that an intent was accepted for authoritative processing; they do not claim that a board mutation already occurred.
+- Result and presentation events are emitted only after the corresponding authoritative state change succeeds.
 - UI/audio/VFX systems react to events.
 - Presentation systems must not determine gameplay legality.
 
@@ -795,6 +877,8 @@ Secondary Platforms:
 - Minimize heavy mobile shader usage
 
 ## Testing Strategy
+
+The logical gameplay architecture is release architecture, not a test-only layer. Presentation-independent positions and deterministic rule/combat functions are required by shipped AI, save/load, mobile lifecycle restoration, replay/debug support, and any future multiplayer authority. Automated and manual tests validate those same production paths rather than introducing parallel gameplay implementations.
 
 ### Smoke Tests
 During early board and piece implementation, testing will rely on lightweight smoke tests and debug harnesses to verify core systems such as board generation, piece spawning, movement, clearing, rebuilding, and visual synchronization.
@@ -910,58 +994,77 @@ Purpose: Provide long-term player retention through rewards, customization, and 
 ---
 ## Milestones
 
-### v1 Implementation Scope
+### Current Implemented Foundation
 
-#### `GameManager v1`
-- [x] Match startup
-#### `BoardManager v1`
-- [x] 8x8 Grid
+- [x] Persistent menu, settings, audio, brightness, and difficulty services
+- [x] Gameplay map startup and Blueprint GameMode/PlayerController assignment
+- [x] Authoritative logical 8×8 board
+- [x] Coordinate/world mapping and 64 visual tiles
+- [x] Complete standard starting-piece spawning
+- [x] Piece IDs, runtime states, registries, and occupancy tracking
+- [x] Piece definitions separated from visual definitions
+- [x] Empty-destination board relocation and piece removal operations
+- [x] Tile highlight presentation support
 
-#### Deferred to v2
-##### `GameManager v1`
-- [ ] Tile coordinate lookup
-- [ ] Piece spawn / removal
-- [ ] Occupancy tracking
-- [ ] Approved move execution
-- [ ] Basic tile highlights
-- [ ] Tap-select / tap-move support
-
-##### `BoardManager v1`
-- [ ] Active player tracking
-- [ ] Piece selection requests
-- [ ] Legal move approval pipeline
-- [ ] Move execution request
-- [ ] Turn switching
-- [ ] King death / game-over
-
-#### Deferred to v3
-- Save/load
-- Full draw logic
-- Check/Checkmate
-- Online Multiplayer
-- Timers
-- Undo
-- Advanced Android lifecycle handling beyond pause-save safety
-
-### v2 Playable Turn Loop
+### v2A: Baseline Standard Chess
 ###### Goal
-A player can perform a full basic turn in the gameplay level.
+A player can complete a legal standard-chess match through the same production gameplay pipeline that later supports AI and Chessplosion combat.
+
+#### Architecture Checklist
+- [ ] `BP_ChessGameMode` inherits from project C++ `AChessGameMode`.
+- [ ] `BP_ChessPlayerController` inherits from project C++ `AChessPlayerController`.
+- [ ] Logical coordinates use canonical `a1 = (0,0)` independent of presentation orientation.
+- [ ] `ABoardManager` can build a compact `FChessPosition` snapshot with constant-time square occupancy lookup.
+- [ ] A stateless rules engine generates and validates standard-chess moves from `FChessPosition`.
+- [ ] `FChessMove` represents move intent; results represent capture/combat outcomes.
+- [ ] `AChessGameMode` centrally owns active player, selection, cached legal moves, match state, and turn transitions.
+- [ ] Board operations remain atomic and are revalidated before commit.
+- [ ] Board validation audits occupancy, state, actor, and definition registries bidirectionally.
+
+#### Playable Loop Checklist
+- [ ] Mouse and touch input resolve a tile through the dedicated `BoardSelection` query channel.
+- [ ] The PlayerController submits only the selected `FBoardCoordinate` to GameMode.
+- [ ] A player can select only a living piece belonging to the active player.
+- [ ] Legal empty destinations and enemy targets display distinct highlights.
+- [ ] A selected piece can move to a legal empty destination.
+- [ ] A standard-chess attack removes the defender and relocates the attacker atomically.
+- [ ] Selection and highlights clear after action resolution.
+- [ ] Turn changes only after movement, end-state evaluation, and cleanup complete.
+- [ ] Illegal, stale, duplicate, and out-of-state requests are rejected safely.
+
+#### Standard Rule Completion Checklist
+- [ ] Check detection and king-safety filtering
+- [ ] Checkmate and stalemate
+- [ ] Promotion
+- [ ] Castling
+- [ ] En passant
+- [ ] Resignation and restart/reset behavior
+- [ ] Formal standard-chess test bench
+
+### v2B: Chessplosion Combat Foundation
+###### Goal
+Replace conventional capture resolution with Chessplosion attacks while preserving the proven input, legality, match-flow, and board-authority pipeline.
+
 #### Required Checklist
-- [x]  Board Manager owns logical 8×8 grid.
-- [x]  Tiles map cleanly to board coordinates.
-- [ ]  Pieces spawn onto valid board coordinates.
-- [ ]  Board tracks which tile each piece occupies.
-- [ ]  Player can select a friendly piece.
-- [ ]  Legal move tiles highlight.
-- [ ]  Player can move to a valid empty tile.
-- [ ]  Turn changes after a completed move.
-- [ ]  Player cannot select opponent pieces on their turn.
-- [ ]  Player cannot move onto invalid tiles.
-- [ ]  Basic attack action exists.
-- [ ]  Damage applies to target health.
-- [ ]  Defeated pieces are removed from board occupancy.
-- [ ]  Basic capture/death behavior works.
-- [ ]  Selection and highlights clear after action resolution.
+- [ ] `CombatSystem` resolves direct attack damage from logical data.
+- [ ] A surviving defender remains authoritative in its tile.
+- [ ] Attack-without-defeat resolves the implemented ricochet behavior.
+- [ ] Defeated pieces are removed from occupancy through approved BoardManager mutations.
+- [ ] Defeat triggers the configured capture explosion.
+- [ ] AOE damage and chain reactions resolve deterministically.
+- [ ] Friendly-fire behavior follows the active match configuration.
+- [ ] King defeat and mode-specific win/loss rules are finalized.
+- [ ] Structured combat results drive animation, VFX, audio, UI, and telemetry.
+- [ ] Advanced Chessplosion test bench covers damage, explosions, chains, and simultaneous outcomes.
+
+### Deferred Beyond v2
+- Active-match save/load and Android background restoration
+- 50-move rule, threefold repetition, and draw by agreement
+- AI opponent implementation and difficulty tuning
+- Online multiplayer
+- Match timers
+- Undo/review tools
+- Advanced Android lifecycle handling beyond pause-save safety
 
 ## Team Roles (Table)
 
@@ -1071,15 +1174,19 @@ Typically, files, assets, etc, should follow this general format:
 
 ## Glossary
 
-
+| **Chess**       |                             Glossary of chess-specific terminology                              |
+| :-------------- | :---------------------------------------------------------------------------------------------: |
 | *50 Move Rule*  |                      No pawn move / piece capture in 50 moves forces draw                       |
-| :------------ | :---------------------------------------------------------------------------------------------: |
 | *3-Fold Repeat* |                    Both players repeating the same move 3 times forces draw                     |
 | *Castling*      |   Exchanges King with rook on either side so long as neither pieced has yet moved from origin   |
 | *En passant*    | A 2-tile opening pawn landing adjacent to an enemy pawn can be diagonally captured in next move |
+|                 |                                                                                                 |
+
+| **General** | Glossary of general/team-specific terminology                         |
+| ----------- | --------------------------------------------------------------------- |
+| *PRN*       | "As Needed" - Medical term common to medication administration orders |
+|             |                                                                       |
 
 ## Reference Links
 
 ## Prototype Notes
-
-
