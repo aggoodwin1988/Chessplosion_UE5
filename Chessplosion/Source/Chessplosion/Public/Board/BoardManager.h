@@ -89,18 +89,23 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Board|Pieces")
 	bool RemovePieceByID(int32 PieceID);
 
-	UFUNCTION(BlueprintCallable, Category = "Board|Pieces")
-	bool PlacePiece(int32 PieceID, const FBoardCoordinate& Coordinate);
-
 	// **************
 	// MOVE EXECUTION
 	// **************
 
+	// Low-level empty-tile relocation. Callers are responsible for approval;
+	// this function validates board-state consistency, not legality.
 	UFUNCTION(BlueprintCallable, Category = "Board|Movement")
 	bool MovePieceByID(int32 PieceID, const FBoardCoordinate& TargetCoordinate);
 
 	UFUNCTION(BlueprintCallable, Category = "Board|Movement")
 	bool MovePiece(const FBoardCoordinate& From, const FBoardCoordinate& To);
+
+	// Atomically resolves an ordinary move or attack using standard-chess
+	// capture behavior. The move must already be approved by rules layer.
+	// Chess-Plosion combat will use a separate resolution path in v2B.
+	UFUNCTION(BlueprintCallable, Category = "Board|Movement")
+	bool CommitStandardChessMove(const FChessMove& Move);
 
 	// ************
 	// VISUAL BOARD
@@ -108,6 +113,12 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Board|Visuals")
 	void SpawnVisualBoard();
+
+	UFUNCTION(BlueprintPure, Category = "Board|Visuals")
+	ABoardTileActor* GetTileActorAtCoordinate(const FBoardCoordinate& Coordinate) const;
+
+	UFUNCTION(BlueprintCallable, Category = "Board|Debug")
+	bool RunBoardStateAudit() const;
 
 
 protected:
@@ -118,10 +129,10 @@ protected:
 	// ************
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Config")
-	int32 BoardWidth = 8;
+	int32 BoardWidth = ChessBoardConstants::Width;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Config")
-	int32 BoardHeight = 8;
+	int32 BoardHeight = ChessBoardConstants::Height;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Config")
 	float TileSize = 100.0f;
@@ -130,10 +141,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Setup")
 	bool bSpawnStandardPiecesOnBeginPlay = false;
 
-	// NOTE: Current visual convention appears to place (0,0) at White's bottom-right.
-	// When true, X=0 is treated as White's kingside rook file.
+	// Logical coordinates always use a1=(0,0). Enable this only to preserve a
+	// horizontally mirrored board presentation; rules and saved state are never
+	// mirrored.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Setup")
-	bool bXZeroIsWhiteKingside = true;
+	bool bMirrorBoardXForPresentation = true;
 
 	// *************
 	// VISUAL CONFIG
@@ -220,9 +232,9 @@ private:
 
 	void InternalSetOccupancy(const FBoardCoordinate& Coordinate, int32 PieceID);
 
-	FVector BoardToTileActorWorld(const FBoardCoordinate& Coordinate) const;
+	bool PlacePiece(int32 PieceID, const FBoardCoordinate& Coordinate);
 
-	ABoardTileActor* GetTileActorAtCoordinate(const FBoardCoordinate& Coordinate) const;
+	FVector BoardToTileActorWorld(const FBoardCoordinate& Coordinate) const;
 
 	// **********************
 	// PIECE INTERNAL HELPERS

@@ -4,6 +4,13 @@
 #include "ChessEnums.h"
 #include "ChessTypes.generated.h"
 
+namespace ChessBoardConstants
+{
+	inline constexpr int32 Width = 8;
+	inline constexpr int32 Height = 8;
+	inline constexpr int32 SquareCount = Width * Height;
+}
+
 USTRUCT(BlueprintType)
 struct FBoardCoordinate
 {
@@ -12,10 +19,10 @@ struct FBoardCoordinate
 public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Board")
-	int32 X = 0;
+	int32 X = INDEX_NONE;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Board")
-	int32 Y = 0;
+	int32 Y = INDEX_NONE;
 
 	FBoardCoordinate() = default;
 
@@ -26,7 +33,17 @@ public:
 
 	bool IsValidBoardCoordinate() const
 	{
-		return X >= 0 && X < 8 && Y >= 0 && Y < 8;
+		return X >= 0
+			&& X < ChessBoardConstants::Width
+			&& Y >= 0
+			&& Y < ChessBoardConstants::Height;
+	}
+
+	int32 ToSquareIndex() const
+	{
+		return IsValidBoardCoordinate()
+			? Y * ChessBoardConstants::Width + X
+			: INDEX_NONE;
 	}
 
 	bool operator==(const FBoardCoordinate& Other) const
@@ -38,10 +55,18 @@ public:
 	{
 		return !(*this == Other);
 	}
+	
+		friend uint32 GetTypeHash(const FBoardCoordinate& Coordinate)
+	{
+		return HashCombine(
+			::GetTypeHash(Coordinate.X),
+			::GetTypeHash(Coordinate.Y)
+		);
+	}
 };
 
 USTRUCT(BlueprintType)
-struct FChessPieceState 
+struct FChessPieceState
 {
 	GENERATED_BODY()
 
@@ -89,11 +114,88 @@ public:
 	int32 TargetPieceID = INDEX_NONE;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Move")
-	bool bIsAttack = false;
+	EChessMoveType MoveType = EChessMoveType::None;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Move")
-	bool bIsCapture = false;
+	EPieceType PromotionPieceType = EPieceType::None;
+
+	bool IsAttack() const
+	{
+		return MoveType == EChessMoveType::Attack
+			|| MoveType == EChessMoveType::EnPassant
+			|| MoveType == EChessMoveType::PromotionAttack;
+	}
+
+	bool IsPromotion() const
+	{
+		return MoveType == EChessMoveType::Promotion
+			|| MoveType == EChessMoveType::PromotionAttack;
+	}
 };
+
+
+// Lightweight, presentation-free logical position used by rules, simulation,
+// AI, save/load, and future replay or multiplayer authority. BoardManager
+// remains the live authoritative owner and builds this value on demand.
+USTRUCT(BlueprintType)
+struct FChessPosition
+{
+	GENERATED_BODY()
+
+public:
+	FChessPosition()
+	{
+		Reset();
+	}
+
+	UPROPERTY(BlueprintReadOnly, Category = "Position")
+	TArray<FChessPieceState> Pieces;
+
+	// Row-major logical occupancy: index = Y * 8 + X.
+	UPROPERTY(BlueprintReadOnly, Category = "Position")
+	TArray<int32> OccupancyBySquare;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Position")
+	EPlayerColor ActivePlayer = EPlayerColor::Black;
+
+	// Invalid unless an immediately preceding two-square pawn move created an
+	// en-passant opportunity.
+	UPROPERTY(BlueprintReadOnly, Category = "Position")
+	FBoardCoordinate EnPassantTarget;
+
+	void Reset()
+	{
+		Pieces.Reset();
+		OccupancyBySquare.Init(INDEX_NONE, ChessBoardConstants::SquareCount);
+		ActivePlayer = EPlayerColor::Black;
+		EnPassantTarget = FBoardCoordinate();
+	}
+
+	bool HasValidOccupancySize() const
+	{
+		return OccupancyBySquare.Num() == ChessBoardConstants::SquareCount;
+	}
+
+	int32 GetPieceIDAt(const FBoardCoordinate& Coordinate) const
+	{
+		const int32 SquareIndex = Coordinate.ToSquareIndex();
+		
+		return OccupancyBySquare.IsValidIndex(SquareIndex)
+			? OccupancyBySquare[SquareIndex]
+			: INDEX_NONE;
+	}
+
+	const FChessPieceState* FindPieceByID(const int32 PieceID) const
+	{
+		return Pieces.FindByPredicate(
+			[PieceID](const FChessPieceState& PieceState)
+			{
+				return PieceState.PieceID == PieceID;
+			}
+		);
+	}
+};
+
 
 USTRUCT(BlueprintType)
 struct FMoveResult

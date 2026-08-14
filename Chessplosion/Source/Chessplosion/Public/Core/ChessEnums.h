@@ -40,6 +40,19 @@ enum class EMatchState : uint8
 };
 
 UENUM(BlueprintType)
+enum class EChessMoveType : uint8
+{
+	None UMETA(DisplayName = "None"),
+	Move UMETA(DisplayName = "Move"),
+	Attack UMETA(DisplayName = "Attack"),
+	CastleKingSide UMETA(DisplayName = "Castle Kingside"),
+	CastleQueenSide UMETA(DisplayName = "Castle Queenside"),
+	EnPassant UMETA(DisplayName = "En Passant"),
+	Promotion UMETA(DisplayName = "Promotion"),
+	PromotionAttack UMETA(DisplayName = "Promotion Attack")
+};
+
+UENUM(BlueprintType)
 enum class EDifficultyLevel : uint8
 {
 	None UMETA(DisplayName = "None"),
