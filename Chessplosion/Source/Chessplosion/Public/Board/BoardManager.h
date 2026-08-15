@@ -58,6 +58,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Board|Queries")
 	FVector BoardToWorld(const FBoardCoordinate& Coordinate) const;
 
+	// Builds a presentation-free copy of the current logical position.
+	// ActivePlayer and EnPassantTarget are match-owned state supplied by ChessGameMode.
+	bool BuildPositionSnapshot(
+		EPlayerColor ActivePlayer,
+		const FBoardCoordinate& EnPassantTarget,
+		FChessPosition& OutPosition
+	) const;
+
 	// *************
 	// PIECE QUERIES
 	// *************
@@ -128,10 +136,10 @@ protected:
 	// BOARD CONFIG
 	// ************
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Config")
+	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly, Category = "Board|Config")
 	int32 BoardWidth = ChessBoardConstants::Width;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Config")
+	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly, Category = "Board|Config")
 	int32 BoardHeight = ChessBoardConstants::Height;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Config")
@@ -140,12 +148,6 @@ protected:
 	// NOTE: Enable after 6 standard piece definition assets are assigned below.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Setup")
 	bool bSpawnStandardPiecesOnBeginPlay = false;
-
-	// Logical coordinates always use a1=(0,0). Enable this only to preserve a
-	// horizontally mirrored board presentation; rules and saved state are never
-	// mirrored.
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Setup")
-	bool bMirrorBoardXForPresentation = true;
 
 	// *************
 	// VISUAL CONFIG
@@ -159,6 +161,12 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Visuals")
 	TObjectPtr<UChessPieceVisualsDefinition> DefaultPieceVisualsDefinition = nullptr;
+
+	// Logical coordinates use h8=(0,0). X increases from the h-file
+	// toward the a-file, and Y increases from rank 8 toward rank 1.
+	// Presentation mirroring affects visuals only.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Board|Visuals")
+	bool bMirrorBoardXForPresentation = true;
 
 	// *****************
 	// PIECE DEFINITIONS

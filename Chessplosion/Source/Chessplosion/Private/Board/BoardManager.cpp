@@ -29,6 +29,67 @@ void ABoardManager::BeginPlay()
 
 	if (bSpawnStandardPiecesOnBeginPlay) InitializeStandardStartingPieces();
 
+
+	// TEMPORARY: Test scaffolding for BuildPositionSnapshot().
+	// Remove after BuildPositionSnapshot() passes, rebuild.
+#if !UE_BUILD_SHIPPING
+	FChessPosition DebugPosition;
+
+	const bool bBuiltDebugPosition = BuildPositionSnapshot(
+		EPlayerColor::Black,
+		FBoardCoordinate(),
+		DebugPosition
+	);
+
+	ensureAlwaysMsgf(
+		bBuiltDebugPosition,
+		TEXT("Stage 2A: Failed to build the initial position snapshot.")
+	);
+
+	if (bBuiltDebugPosition)
+	{
+		const int32 BlackKingID = DebugPosition.GetPieceIDAt(FBoardCoordinate(3, 0));
+		const int32 BlackQueenID = DebugPosition.GetPieceIDAt(FBoardCoordinate(4, 0));
+		
+		const FChessPieceState* BlackKingState = DebugPosition.FindPieceByID(BlackKingID);
+		const FChessPieceState* BlackQueenState = DebugPosition.FindPieceByID(BlackQueenID);
+
+		ensureAlwaysMsgf(
+			!bSpawnStandardPiecesOnBeginPlay
+			|| DebugPosition.Pieces.Num() == 32,
+			TEXT("Stage 2A: Standard starting snapshot should contain 32 pieces.")
+		);
+
+		ensureAlwaysMsgf(
+			!bSpawnStandardPiecesOnBeginPlay
+			|| (
+				BlackKingState != nullptr
+				&& BlackKingState->PieceType == EPieceType::King
+				&& BlackKingState->PlayerColor == EPlayerColor::Black
+				),
+			TEXT("Stage 2A: Black King is not logically located at e1=(3,0).")
+		);
+
+		ensureAlwaysMsgf(
+			!bSpawnStandardPiecesOnBeginPlay
+			|| (
+				BlackQueenState != nullptr
+				&& BlackQueenState->PieceType == EPieceType::Queen
+				&& BlackQueenState->PlayerColor == EPlayerColor::Black
+				),
+			TEXT("Stage 2A: Black Queen is not logically located at d1=(4,0).")
+		);
+
+		UE_LOG(
+			LogTemp,
+			Display,
+			TEXT("Stage 2A snapshot build: Pieces=%d, BlackKingID=%d, BlackQueenID=%d"),
+			DebugPosition.Pieces.Num(),
+			BlackKingID,
+			BlackQueenID
+		);
+	}
+#endif
 }
 
 // ***********
@@ -109,25 +170,25 @@ bool ABoardManager::InitializeStandardStartingPieces()
 		bAllPiecesSpawned &= SpawnStartingPiece(
 			BackRankPieceType,
 			EPlayerColor::Black,
-			FBoardCoordinate(X, 7)
+			FBoardCoordinate(X, 0)
 		);
 
 		bAllPiecesSpawned &= SpawnStartingPiece(
 			EPieceType::Pawn,
 			EPlayerColor::Black,
-			FBoardCoordinate(X, 6)
+			FBoardCoordinate(X, 1)
 		);
 
 		bAllPiecesSpawned &= SpawnStartingPiece(
 			EPieceType::Pawn,
 			EPlayerColor::White,
-			FBoardCoordinate(X, 1)
+			FBoardCoordinate(X, 6)
 		);
 
 		bAllPiecesSpawned &= SpawnStartingPiece(
 			BackRankPieceType,
 			EPlayerColor::White,
-			FBoardCoordinate(X, 0)
+			FBoardCoordinate(X, 7)
 		);
 	}
 
@@ -138,7 +199,7 @@ bool ABoardManager::InitializeStandardStartingPieces()
 		UE_LOG(
 			LogTemp,
 			Warning,
-			TEXT("BoardManager: InitializeStandardStartingPieces completed with <0 failed piece spawns.")
+			TEXT("BoardManager: InitializeStandardStartingPieces completed with one or more failed piece spawns.")
 		);
 	}
 
@@ -283,6 +344,198 @@ FVector ABoardManager::BoardToWorld(const FBoardCoordinate& Coordinate) const
 
 	// Fallback: When visual tile actor does not exist yet.
 	return BoardToTileActorWorld(Coordinate);
+}
+
+bool ABoardManager::BuildPositionSnapshot(
+	EPlayerColor ActivePlayer,
+	const FBoardCoordinate& EnPassantTarget,
+	FChessPosition& OutPosition) const
+{
+	if (!bBoardInitialized)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: BuildPositionSnapshot failed. Board is not initialized.")
+		);
+
+		return false;
+	}
+
+	if (ActivePlayer == EPlayerColor::None)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: BuildPositionSnapshot failed. ActivePlayer is None.")
+		);
+
+		return false;
+	}
+
+	const bool bEnPassantTargetIsUnset =
+		EnPassantTarget.X == INDEX_NONE
+		&& EnPassantTarget.Y == INDEX_NONE;
+
+	if (!bEnPassantTargetIsUnset && !EnPassantTarget.IsValidBoardCoordinate())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: BuildPositionSnapshot failed. EnPassantTarget is malformed: X=%d Y=%d."),
+			EnPassantTarget.X,
+			EnPassantTarget.Y
+		);
+
+		return false;
+	}
+
+	if (Tiles.Num() != ChessBoardConstants::SquareCount)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: BuildPositionSnapshot failed. Expected %d tiles, found %d."),
+			ChessBoardConstants::SquareCount,
+			Tiles.Num()
+		);
+
+		return false;
+	}
+
+	FChessPosition Snapshot;
+	Snapshot.ActivePlayer = ActivePlayer;
+	Snapshot.EnPassantTarget = EnPassantTarget;
+	Snapshot.Pieces.Reserve(PieceStatesByID.Num());
+
+	// Kay-Value Map for piece registry
+	for (const TPair<int32, FChessPieceState>& PiecePair : PieceStatesByID)
+	{
+		const int32 RegisteredPieceID = PiecePair.Key;
+		const FChessPieceState& PieceState = PiecePair.Value;
+
+		const bool bPieceStateIsValid =
+			RegisteredPieceID != INDEX_NONE
+			&& PieceState.PieceID == RegisteredPieceID
+			&& PieceState.PieceType != EPieceType::None
+			&& PieceState.PlayerColor != EPlayerColor::None
+			&& PieceState.Coordinate.IsValidBoardCoordinate()
+			&& PieceState.CurrentHealth > 0
+			&& PieceState.bIsAlive;
+
+		if (!bPieceStateIsValid)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("BoardManager: BuildPositionSnapshot failed. PieceID=%d has invalid runtime state."),
+				RegisteredPieceID
+			);
+
+			return false;
+		}
+
+		Snapshot.Pieces.Add(PieceState);
+	}
+
+	Snapshot.Pieces.Sort(
+		[](const FChessPieceState& A, const FChessPieceState& B)
+		{
+			return A.PieceID < B.PieceID;
+		}
+	);
+
+	int32 OccupiedSquareCount = 0;
+
+	for (int32 TileIndex = 0; TileIndex < Tiles.Num(); ++TileIndex)
+	{
+		const FBoardTileData& Tile = Tiles[TileIndex];
+		const int32 SquareIndex = Tile.Coordinate.ToSquareIndex();
+
+		if (SquareIndex == INDEX_NONE || SquareIndex != TileIndex)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("BoardManager: BuildPositionSnapshot failed. Tile index %d has mismatched coordinate (%d,%d)."),
+				TileIndex,
+				Tile.Coordinate.X,
+				Tile.Coordinate.Y
+			);
+
+			return false;
+		}
+
+		const bool bHasOccupyingPieceID = Tile.OccupyingPieceID != INDEX_NONE;
+
+		if (Tile.bIsOccupied != bHasOccupyingPieceID)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("BoardManager: BuildPositionSnapshot failed. Tile (%d,%d) has inconsistent occupancy."),
+				Tile.Coordinate.X,
+				Tile.Coordinate.Y
+			);
+
+			return false;
+		}
+
+		if (!Tile.bIsOccupied) continue;
+
+		const FChessPieceState* OccupyingPieceState = PieceStatesByID.Find(Tile.OccupyingPieceID);
+
+		if (OccupyingPieceState == nullptr
+			|| !OccupyingPieceState->bIsAlive
+			|| OccupyingPieceState->Coordinate != Tile.Coordinate)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("BoardManager: BuildPositionSnapshot failed. Tile (%d,%d) does not match PieceID=%d."),
+				Tile.Coordinate.X,
+				Tile.Coordinate.Y,
+				Tile.OccupyingPieceID
+			);
+
+			return false;
+		}
+
+		Snapshot.OccupancyBySquare[SquareIndex] = Tile.OccupyingPieceID;
+
+		++OccupiedSquareCount;
+	}
+
+	if (OccupiedSquareCount != Snapshot.Pieces.Num())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: BuildPositionSnapshot failed. Occupied squares=%d but living pieces=%d."),
+			OccupiedSquareCount,
+			Snapshot.Pieces.Num()
+		);
+
+		return false;
+	}
+
+	for (const FChessPieceState& PieceState : Snapshot.Pieces)
+	{
+		if (Snapshot.GetPieceIDAt(PieceState.Coordinate) != PieceState.PieceID)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("BoardManager: BuildPositionSnapshot failed. PieceID=%d does not occupy its recorded coordinate."),
+				PieceState.PieceID
+			);
+
+			return false;
+		}
+	}
+
+	OutPosition = MoveTemp(Snapshot);
+	return true;
 }
 
 // *************
@@ -488,16 +741,35 @@ bool ABoardManager::RemovePieceByID(int32 PieceID)
 {
 	FChessPieceState* PieceState = PieceStatesByID.Find(PieceID);
 
-	if (PieceState == nullptr) return false;
+	if (PieceState == nullptr || !IsInBounds(PieceState->Coordinate))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: RemovePieceByID failed. PieceID=%d has no valid registred state."),
+			PieceID
+		);
+		return false;
+	}
 
 	const FBoardCoordinate Coordinate = PieceState->Coordinate;
 
 	FBoardTileData* Tile = GetMutableTile(Coordinate);
 
-	if (Tile != nullptr && Tile->OccupyingPieceID == PieceID)
+	if (Tile == nullptr
+		|| !Tile->bIsOccupied
+		|| Tile->OccupyingPieceID != PieceID)
 	{
-		InternalSetOccupancy(Coordinate, INDEX_NONE);
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: RemovePieceByID failed. Tile occupany does not match PieceID=%d."),
+			PieceID
+		);
+		return false;
 	}
+
+	InternalSetOccupancy(Coordinate, INDEX_NONE);
 
 	AChessPieceActor* PieceActor = GetPieceActor(PieceID);
 
@@ -933,7 +1205,7 @@ UChessPieceDefinition* ABoardManager::GetDefinitionForPieceType(EPieceType Piece
 
 EPieceType ABoardManager::GetBackRankPieceTypeForX(int32 X) const
 {
-	// Standard a1-to-h1 order. Presentation mirroring is handled only by
+	// Black-oriented h-file-to-a-file order. Presentation mirroring is handled only by
 	// BoardToTileActorWorld().
 
 	switch (X)
@@ -948,10 +1220,10 @@ EPieceType ABoardManager::GetBackRankPieceTypeForX(int32 X) const
 		return EPieceType::Bishop;
 
 	case 3:
-		return EPieceType::Queen;
+		return EPieceType::King; // Black default: e8
 
 	case 4:
-		return EPieceType::King;
+		return EPieceType::Queen; // Black default: d8
 
 	case 5:
 		return EPieceType::Bishop;
