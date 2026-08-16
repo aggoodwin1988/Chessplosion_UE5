@@ -1,11 +1,75 @@
 ---
 custom-width: 85
 ---
-# Changelog - [[Chessplosion 0.2.0 - UE5.7]]
+# Changelog - [[Chessplosion 0.2.1 - UE5.7]]
 
 ## [Unreleased]
 
-# Saturday, 6.27.2026
+# Sunday 08.16.2026
+
+### 🟢 Added
+- Added the stateless `FChessRulesEngine` foundation.
+- Added the `GeneratePseudoLegalMovesForPiece()` movement-query interface.
+- Added lightweight validation for queried pieces and their recorded occupancy.
+- Added all eight Knight movement offsets.
+- Added Knight candidate generation for empty destinations and enemy attacks.
+- Added rejection of off-board destinations, friendly-occupied squares, and King-capture moves.
+
+### 🟡 Changed / Optimized
+- Removed incomplete structural-validation code that was not required for the current movement checkpoint.
+- Removed unfinished automation-test scaffolding until functional rule behavior is ready for dedicated tests.
+
+### ⚪ Tested
+- Successfully compiled and reopened the Unreal Engine project.
+- Generated moves for the Black Knight at `g8` in the standard starting position.
+- Confirmed exactly two candidates were returned: `h6` and `f6`.
+- Confirmed friendly occupancy and board boundaries correctly prevented invalid candidates.
+
+### 🔴 Fixed
+1) Pawn sprites
+	- Bottom edge of some frames were jumping due to misalignment of sprite anchor & tile `PieceAnchor` transforms.
+	- Set all sprites `PivotMode` -> `Bottom Center`
+	- Set `BP_BoardTileActor` static mesh component `PieceAnchor` -> `Z = -0.9`
+
+
+# Saturday 08.15.2026
+### 🟢 Added
+
+- Added native `AChessGameMode` and `AChessPlayerController` base classes and reparented their corresponding Blueprints.
+    
+- Added shared coordinate, piece-state, move, and position-snapshot contracts.
+    
+- Added `ABoardManager::BuildPositionSnapshot()` with tile, occupancy, piece-state, and deterministic-order validation.
+    
+### 🟡 Changed / Optimized
+
+- Adopted a Black-oriented logical board convention with `h8 = (0,0)`.
+    
+- Updated standard piece placement so Black occupies `Y=0–1` and advances toward increasing `Y`.
+    
+- Updated the back-rank mapping so the Black King occupies `e8 = (3,0)` and the Black Queen occupies `d8 = (4,0)`.
+    
+- Confirmed a deterministic 32-piece starting snapshot with the Black King and Queen at their canonical logical coordinates.
+
+# Monday 07.20.2026
+
+### ⚪ Removed / Deprecated
+1) Removed FVector2D from BoardManager.h
+	- Tile anchoring is now handled by `BoardToWorld()`/`GetPieceAnchorWorldLocation()`, not offset math
+
+# Monday, 07.06.2026
+
+### 🟢 Added
+- White Pawn Idle animation
+### 🟡 Changed / Optimized
+- 
+### 🔴 Fixed
+- 
+### ⚪ Removed / Deprecated
+- 
+
+
+# Saturday, 06.27.2026
 
 ### 🟢 Added
 - Black Knight Idle Chewing animation

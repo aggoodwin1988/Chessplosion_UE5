@@ -4,6 +4,7 @@
 #include "ChessPieceActor.h"
 #include "Data/ChessPieceDefinition.h"
 #include "Data/ChessPieceVisualsDefinition.h"
+#include "Rules/ChessRulesEngine.h"
 
 #include "Engine/World.h"
 
@@ -29,67 +30,77 @@ void ABoardManager::BeginPlay()
 
 	if (bSpawnStandardPiecesOnBeginPlay) InitializeStandardStartingPieces();
 
-
-	// TEMPORARY: Test scaffolding for BuildPositionSnapshot().
-	// Remove after BuildPositionSnapshot() passes, rebuild.
+	// TEST: TEMPORARY KNIGHT
 #if !UE_BUILD_SHIPPING
-	FChessPosition DebugPosition;
-
-	const bool bBuiltDebugPosition = BuildPositionSnapshot(
-		EPlayerColor::Black,
-		FBoardCoordinate(),
-		DebugPosition
-	);
-
-	ensureAlwaysMsgf(
-		bBuiltDebugPosition,
-		TEXT("Stage 2A: Failed to build the initial position snapshot.")
-	);
-
-	if (bBuiltDebugPosition)
+	if (bSpawnStandardPiecesOnBeginPlay)
 	{
-		const int32 BlackKingID = DebugPosition.GetPieceIDAt(FBoardCoordinate(3, 0));
-		const int32 BlackQueenID = DebugPosition.GetPieceIDAt(FBoardCoordinate(4, 0));
-		
-		const FChessPieceState* BlackKingState = DebugPosition.FindPieceByID(BlackKingID);
-		const FChessPieceState* BlackQueenState = DebugPosition.FindPieceByID(BlackQueenID);
+		FChessPosition DebugPosition;
+
+		const bool bBuiltPosition = BuildPositionSnapshot(
+			EPlayerColor::Black,
+			FBoardCoordinate(),
+			DebugPosition
+		);
+
+		const FBoardCoordinate BlackKnightCoordinate(1, 0);
+		const int32 BlackKnightID =
+			DebugPosition.GetPieceIDAt(BlackKnightCoordinate);
+
+		TArray<FChessMove> KnightMoves;
+
+		const bool bGeneratedKnightMoves =
+			bBuiltPosition
+			&& FChessRulesEngine::GeneratePseudoLegalMovesForPiece(
+				DebugPosition,
+				BlackKnightID,
+				KnightMoves
+			);
+
+		const bool bHasH6Move =
+			KnightMoves.ContainsByPredicate(
+				[](const FChessMove& Move)
+				{
+					return Move.To == FBoardCoordinate(0, 2);
+				}
+			);
+
+		const bool bHasF6Move =
+			KnightMoves.ContainsByPredicate(
+				[](const FChessMove& Move)
+				{
+					return Move.To == FBoardCoordinate(2, 2);
+				}
+			);
 
 		ensureAlwaysMsgf(
-			!bSpawnStandardPiecesOnBeginPlay
-			|| DebugPosition.Pieces.Num() == 32,
-			TEXT("Stage 2A: Standard starting snapshot should contain 32 pieces.")
+			bGeneratedKnightMoves,
+			TEXT("Stage 2B: Failed to generate moves for the Black Knight at g8.")
 		);
 
 		ensureAlwaysMsgf(
-			!bSpawnStandardPiecesOnBeginPlay
-			|| (
-				BlackKingState != nullptr
-				&& BlackKingState->PieceType == EPieceType::King
-				&& BlackKingState->PlayerColor == EPlayerColor::Black
-				),
-			TEXT("Stage 2A: Black King is not logically located at e1=(3,0).")
+			KnightMoves.Num() == 2,
+			TEXT("Stage 2B: Starting Black Knight should have 2 candidates; found %d."),
+			KnightMoves.Num()
 		);
 
 		ensureAlwaysMsgf(
-			!bSpawnStandardPiecesOnBeginPlay
-			|| (
-				BlackQueenState != nullptr
-				&& BlackQueenState->PieceType == EPieceType::Queen
-				&& BlackQueenState->PlayerColor == EPlayerColor::Black
-				),
-			TEXT("Stage 2A: Black Queen is not logically located at d1=(4,0).")
+			bHasH6Move && bHasF6Move,
+			TEXT("Stage 2B: Starting Black Knight should be able to move to h6 and f6.")
 		);
 
 		UE_LOG(
 			LogTemp,
 			Display,
-			TEXT("Stage 2A snapshot build: Pieces=%d, BlackKingID=%d, BlackQueenID=%d"),
-			DebugPosition.Pieces.Num(),
-			BlackKingID,
-			BlackQueenID
+			TEXT("Stage 2B Knight test: Generated=%s, PieceID=%d, Moves=%d, H6=%s, F6=%s"),
+			bGeneratedKnightMoves ? TEXT("true") : TEXT("false"),
+			BlackKnightID,
+			KnightMoves.Num(),
+			bHasH6Move ? TEXT("true") : TEXT("false"),
+			bHasF6Move ? TEXT("true") : TEXT("false")
 		);
 	}
 #endif
+
 }
 
 // ***********
@@ -158,10 +169,10 @@ bool ABoardManager::InitializeStandardStartingPieces()
 	bool bAllPiecesSpawned = true;
 
 	// Current board convention:
-	// Black back rank: Y = 7
-	// Black pawns: Y = 6
-	// White panws: Y = 1
-	// White back rank: Y = 0
+	// Black back rank: Y = 0
+	// Black pawns: Y = 1
+	// White pawns: Y = 6
+	// White back rank: Y = 7
 
 	for (int32 X = 0; X < BoardWidth; ++X)
 	{
