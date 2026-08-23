@@ -1,4 +1,5 @@
 
+
 #include "Board/BoardManager.h"
 #include "Board/BoardTileActor.h"
 #include "ChessPieceActor.h"
@@ -748,6 +749,7 @@ bool ABoardManager::SpawnPiece(
 	return true;
 }
 
+
 bool ABoardManager::RemovePieceByID(int32 PieceID)
 {
 	FChessPieceState* PieceState = PieceStatesByID.Find(PieceID);
@@ -815,6 +817,10 @@ bool ABoardManager::PlacePiece(int32 PieceID, const FBoardCoordinate& Coordinate
 	return true;
 }
 
+/**
+* MovePieceByID: Low-level empty-tile relocation only.
+* For captures, use BoardManager::ApplyValidatedMove().
+*/
 bool ABoardManager::MovePieceByID(int32 PieceID, const FBoardCoordinate& TargetCoordinate)
 {
 	FChessPieceState* MovingPieceState = PieceStatesByID.Find(PieceID);
@@ -899,7 +905,31 @@ bool ABoardManager::MovePieceByID(int32 PieceID, const FBoardCoordinate& TargetC
 	return true;
 }
 
-// Move only to empty tile <--- Recheck for layer RuleSystem attack/move validation
+
+/**
+* ApplyValidatedMove: Public dispatcher for approved move execution.
+*/
+bool ABoardManager::ApplyValidatedMove(const FChessMove& Move)
+{
+	if (Move.MoveType == EChessMoveType::Move || Move.MoveType == EChessMoveType::Attack)
+	{
+		return CommitStandardChessMove(Move);
+	}
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("BoardManager: ApplyValidatedMove failed. MoveType=%d is unsupported."),
+		static_cast<int32>(Move.MoveType)
+	);
+
+	return false;
+}
+
+/** Legacy convenience wrapper for empty - tile movement.
+*	Does not support captures. Prefer ApplyValidatedMove() for rules-approved moves.
+*/
+
 bool ABoardManager::MovePiece(const FBoardCoordinate& From, const FBoardCoordinate& To)
 {
 	const int32 MovingPieceID = GetOccupyingPieceID(From);
@@ -908,6 +938,12 @@ bool ABoardManager::MovePiece(const FBoardCoordinate& From, const FBoardCoordina
 
 	return MovePieceByID(MovingPieceID, To);
 }
+
+/**
+* CommitStandardChessMove: Applies already-approved ordinary move or attack.
+* Currently rejects king captures (standard chess).
+* For play-testing, may implement temp allowing king capture for prototyping loss conditions.
+*/
 
 bool ABoardManager::CommitStandardChessMove(const FChessMove& Move)
 {
@@ -1029,6 +1065,325 @@ bool ABoardManager::CommitStandardChessMove(const FChessMove& Move)
 
 	ValidateBoardState();
 	return true;
+}
+
+// -----------
+// SMOKE TESTS
+// -----------
+// 1.
+bool ABoardManager::RunApplyValidatedMoveSmokeTest()
+{
+#if UE_BUILD_SHIPPING
+	return false;
+#else
+	UE_LOG(LogTemp, Display, TEXT("BoardManager SmokeTest: Starting ApplyValidatedMove Smoke Test."));
+
+	if (!bBoardInitialized) InitializeBoard();
+
+	if (TileActors.Num() != Tiles.Num()) SpawnVisualBoard();
+
+	if (PawnDefinition == nullptr || !PawnDefinition->IsValidDefinition())
+	{
+		UE_LOG(LogTemp, Error, TEXT("BoardManager SmokeTest: Failed. PawnDefinition is missing or invalid."));
+		return false;
+	}
+
+	bool bAllTestsPassed = true;
+
+	auto ReportStep = [&bAllTestsPassed](const FString& StepName, const bool bPassed)
+		{
+			if (bPassed)
+			{
+				UE_LOG(LogTemp, Display, TEXT("BoardManager SmokeTest PASS: %s"), *StepName);
+			}
+			else
+			{
+				bAllTestsPassed = false;
+				UE_LOG(LogTemp, Error, TEXT("BoardManager SmokeTest FAIL: %s"), *StepName);
+			}
+		};
+
+	auto ResetToEmptyBoard = [this]() -> bool
+		{
+			if (!bBoardInitialized)
+			{
+				InitializeBoard();
+			}
+
+			ClearBoard();
+
+			if (TileActors.Num() != Tiles.Num())
+			{
+				SpawnVisualBoard();
+			}
+
+			return RunBoardStateAudit();
+		};
+
+	auto SpawnPawnForTest = [this](const EPlayerColor PlayerColor, const FBoardCoordinate& Coordinate, int32& OutPieceID) -> bool
+		{
+			OutPieceID = INDEX_NONE;
+
+			if (PawnDefinition == nullptr)
+			{
+				return false;
+			}
+
+			return SpawnPiece(
+				PawnDefinition,
+				PlayerColor,
+				Coordinate,
+				OutPieceID
+			);
+		};
+
+	// ------------------------------------------------------------
+	// TEST 1: ordinary empty-tile move succeeds.
+	// ------------------------------------------------------------
+
+	{
+		const bool bResetSucceeded = ResetToEmptyBoard();
+		ReportStep(TEXT("Test 1 setup: reset to empty board"), bResetSucceeded);
+
+		int32 WhitePawnID = INDEX_NONE;
+
+		const FBoardCoordinate StartCoordinate(3, 4);
+		const FBoardCoordinate TargetCoordinate(3, 3);
+
+		const bool bSpawnSucceeded =
+			bResetSucceeded
+			&& SpawnPawnForTest(EPlayerColor::White, StartCoordinate, WhitePawnID);
+
+		ReportStep(TEXT("Test 1 setup: spawn white pawn"), bSpawnSucceeded);
+
+		FChessMove Move;
+		Move.MoveType = EChessMoveType::Move;
+		Move.From = StartCoordinate;
+		Move.To = TargetCoordinate;
+		Move.MovingPieceID = WhitePawnID;
+		Move.TargetPieceID = INDEX_NONE;
+		Move.PromotionPieceType = EPieceType::None;
+
+		const bool bMoveSucceeded =
+			bSpawnSucceeded
+			&& ApplyValidatedMove(Move);
+
+		FChessPieceState MovedPieceState;
+		const bool bStateMatches =
+			bMoveSucceeded
+			&& GetPieceState(WhitePawnID, MovedPieceState)
+			&& MovedPieceState.Coordinate == TargetCoordinate
+			&& GetOccupyingPieceID(StartCoordinate) == INDEX_NONE
+			&& GetOccupyingPieceID(TargetCoordinate) == WhitePawnID
+			&& MovedPieceState.bHasMoved;
+
+		ReportStep(TEXT("Test 1: ordinary empty-tile move succeeds and board state updates"), bStateMatches);
+	}
+
+	// ------------------------------------------------------------
+	// TEST 2: enemy capture succeeds.
+	// ------------------------------------------------------------
+
+	{
+		const bool bResetSucceeded = ResetToEmptyBoard();
+		ReportStep(TEXT("Test 2 setup: reset to empty board"), bResetSucceeded);
+
+		int32 WhitePawnID = INDEX_NONE;
+		int32 BlackPawnID = INDEX_NONE;
+
+		const FBoardCoordinate WhiteStartCoordinate(3, 4);
+		const FBoardCoordinate BlackTargetCoordinate(4, 3);
+
+		const bool bWhiteSpawnSucceeded =
+			bResetSucceeded
+			&& SpawnPawnForTest(EPlayerColor::White, WhiteStartCoordinate, WhitePawnID);
+
+		const bool bBlackSpawnSucceeded =
+			bWhiteSpawnSucceeded
+			&& SpawnPawnForTest(EPlayerColor::Black, BlackTargetCoordinate, BlackPawnID);
+
+		ReportStep(TEXT("Test 2 setup: spawn opposing pawns"), bBlackSpawnSucceeded);
+
+		FChessMove Move;
+		Move.MoveType = EChessMoveType::Attack;
+		Move.From = WhiteStartCoordinate;
+		Move.To = BlackTargetCoordinate;
+		Move.MovingPieceID = WhitePawnID;
+		Move.TargetPieceID = BlackPawnID;
+		Move.PromotionPieceType = EPieceType::None;
+
+		const bool bCaptureSucceeded =
+			bBlackSpawnSucceeded
+			&& ApplyValidatedMove(Move);
+
+		FChessPieceState WhitePieceState;
+		FChessPieceState BlackPieceState;
+
+		const bool bWhiteStateMatches =
+			bCaptureSucceeded
+			&& GetPieceState(WhitePawnID, WhitePieceState)
+			&& WhitePieceState.Coordinate == BlackTargetCoordinate
+			&& WhitePieceState.bHasMoved
+			&& GetOccupyingPieceID(WhiteStartCoordinate) == INDEX_NONE
+			&& GetOccupyingPieceID(BlackTargetCoordinate) == WhitePawnID;
+
+		const bool bBlackWasRemoved =
+			bCaptureSucceeded
+			&& !GetPieceState(BlackPawnID, BlackPieceState)
+			&& GetPieceActor(BlackPawnID) == nullptr
+			&& GetPieceDefinition(BlackPawnID) == nullptr;
+
+		ReportStep(TEXT("Test 2: enemy capture succeeds and captured piece is removed"), bWhiteStateMatches && bBlackWasRemoved);
+	}
+
+	// ------------------------------------------------------------
+	// TEST 3: friendly attack fails.
+	// ------------------------------------------------------------
+
+	{
+		const bool bResetSucceeded = ResetToEmptyBoard();
+		ReportStep(TEXT("Test 3 setup: reset to empty board"), bResetSucceeded);
+
+		int32 FirstWhitePawnID = INDEX_NONE;
+		int32 SecondWhitePawnID = INDEX_NONE;
+
+		const FBoardCoordinate FirstWhiteCoordinate(2, 4);
+		const FBoardCoordinate SecondWhiteCoordinate(3, 3);
+
+		const bool bFirstSpawnSucceeded =
+			bResetSucceeded
+			&& SpawnPawnForTest(EPlayerColor::White, FirstWhiteCoordinate, FirstWhitePawnID);
+
+		const bool bSecondSpawnSucceeded =
+			bFirstSpawnSucceeded
+			&& SpawnPawnForTest(EPlayerColor::White, SecondWhiteCoordinate, SecondWhitePawnID);
+
+		ReportStep(TEXT("Test 3 setup: spawn friendly pawns"), bSecondSpawnSucceeded);
+
+		FChessMove Move;
+		Move.MoveType = EChessMoveType::Attack;
+		Move.From = FirstWhiteCoordinate;
+		Move.To = SecondWhiteCoordinate;
+		Move.MovingPieceID = FirstWhitePawnID;
+		Move.TargetPieceID = SecondWhitePawnID;
+		Move.PromotionPieceType = EPieceType::None;
+
+		const bool bFriendlyAttackFailed =
+			bSecondSpawnSucceeded
+			&& !ApplyValidatedMove(Move);
+
+		const bool bBoardStatePreserved =
+			bFriendlyAttackFailed
+			&& GetOccupyingPieceID(FirstWhiteCoordinate) == FirstWhitePawnID
+			&& GetOccupyingPieceID(SecondWhiteCoordinate) == SecondWhitePawnID
+			&& RunBoardStateAudit();
+
+		ReportStep(TEXT("Test 3: friendly occupied attack fails and board state is preserved"), bBoardStatePreserved);
+	}
+
+	// ------------------------------------------------------------
+	// TEST 4: move into occupied tile fails if MoveType is Move.
+	// ------------------------------------------------------------
+
+	{
+		const bool bResetSucceeded = ResetToEmptyBoard();
+		ReportStep(TEXT("Test 4 setup: reset to empty board"), bResetSucceeded);
+
+		int32 WhitePawnID = INDEX_NONE;
+		int32 BlackPawnID = INDEX_NONE;
+
+		const FBoardCoordinate WhiteCoordinate(4, 4);
+		const FBoardCoordinate OccupiedTargetCoordinate(4, 3);
+
+		const bool bWhiteSpawnSucceeded =
+			bResetSucceeded
+			&& SpawnPawnForTest(EPlayerColor::White, WhiteCoordinate, WhitePawnID);
+
+		const bool bBlackSpawnSucceeded =
+			bWhiteSpawnSucceeded
+			&& SpawnPawnForTest(EPlayerColor::Black, OccupiedTargetCoordinate, BlackPawnID);
+
+		ReportStep(TEXT("Test 4 setup: spawn pawn and occupied target"), bBlackSpawnSucceeded);
+
+		FChessMove Move;
+		Move.MoveType = EChessMoveType::Move;
+		Move.From = WhiteCoordinate;
+		Move.To = OccupiedTargetCoordinate;
+		Move.MovingPieceID = WhitePawnID;
+		Move.TargetPieceID = INDEX_NONE;
+		Move.PromotionPieceType = EPieceType::None;
+
+		const bool bOccupiedMoveFailed =
+			bBlackSpawnSucceeded
+			&& !ApplyValidatedMove(Move);
+
+		const bool bBoardStatePreserved =
+			bOccupiedMoveFailed
+			&& GetOccupyingPieceID(WhiteCoordinate) == WhitePawnID
+			&& GetOccupyingPieceID(OccupiedTargetCoordinate) == BlackPawnID
+			&& RunBoardStateAudit();
+
+		ReportStep(TEXT("Test 4: non-attack move into occupied tile fails and board state is preserved"), bBoardStatePreserved);
+	}
+
+	// ------------------------------------------------------------
+	// TEST 5: malformed source fails.
+	// ------------------------------------------------------------
+
+	{
+		const bool bResetSucceeded = ResetToEmptyBoard();
+		ReportStep(TEXT("Test 5 setup: reset to empty board"), bResetSucceeded);
+
+		int32 WhitePawnID = INDEX_NONE;
+
+		const FBoardCoordinate RealCoordinate(5, 4);
+		const FBoardCoordinate WrongFromCoordinate(6, 4);
+		const FBoardCoordinate TargetCoordinate(5, 3);
+
+		const bool bSpawnSucceeded =
+			bResetSucceeded
+			&& SpawnPawnForTest(EPlayerColor::White, RealCoordinate, WhitePawnID);
+
+		ReportStep(TEXT("Test 5 setup: spawn white pawn"), bSpawnSucceeded);
+
+		FChessMove Move;
+		Move.MoveType = EChessMoveType::Move;
+		Move.From = WrongFromCoordinate;
+		Move.To = TargetCoordinate;
+		Move.MovingPieceID = WhitePawnID;
+		Move.TargetPieceID = INDEX_NONE;
+		Move.PromotionPieceType = EPieceType::None;
+
+		const bool bMalformedMoveFailed =
+			bSpawnSucceeded
+			&& !ApplyValidatedMove(Move);
+
+		const bool bBoardStatePreserved =
+			bMalformedMoveFailed
+			&& GetOccupyingPieceID(RealCoordinate) == WhitePawnID
+			&& GetOccupyingPieceID(TargetCoordinate) == INDEX_NONE
+			&& RunBoardStateAudit();
+
+		ReportStep(TEXT("Test 5: mismatched source coordinate fails and board state is preserved"), bBoardStatePreserved);
+	}
+
+	// Leave the board in normal standard-starting state after the smoke test,
+	// so the level is useful after the test runs.
+	const bool bRestoredStandardBoard =
+		InitializeStandardStartingPieces()
+		&& RunBoardStateAudit();
+
+	ReportStep(TEXT("Final cleanup: restore standard starting board"), bRestoredStandardBoard);
+
+	UE_LOG(
+		LogTemp,
+		Display,
+		TEXT("BoardManager SmokeTest: ApplyValidatedMove smoke test complete. Result=%s"),
+		bAllTestsPassed ? TEXT("PASS") : TEXT("FAIL")
+	);
+
+	return bAllTestsPassed;
+#endif
 }
 
 // ************
@@ -1644,3 +1999,4 @@ bool ABoardManager::RunBoardStateAudit() const
 
 	return bIsValid;
 }
+

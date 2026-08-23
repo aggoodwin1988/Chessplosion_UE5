@@ -17,7 +17,7 @@ UCLASS()
 class CHESSPLOSION_API ABoardManager : public AActor
 {
 	GENERATED_BODY()
-
+	
 public:
 	ABoardManager();
 
@@ -107,6 +107,9 @@ public:
 	bool MovePieceByID(int32 PieceID, const FBoardCoordinate& TargetCoordinate);
 
 	UFUNCTION(BlueprintCallable, Category = "Board|Movement")
+	bool ApplyValidatedMove(const FChessMove& Move);
+
+	UFUNCTION(BlueprintCallable, Category = "Board|Movement")
 	bool MovePiece(const FBoardCoordinate& From, const FBoardCoordinate& To);
 
 	// Atomically resolves an ordinary move or attack using standard-chess
@@ -114,6 +117,7 @@ public:
 	// Chess-Plosion combat will use a separate resolution path in v2B.
 	UFUNCTION(BlueprintCallable, Category = "Board|Movement")
 	bool CommitStandardChessMove(const FChessMove& Move);
+
 
 	// ************
 	// VISUAL BOARD
@@ -127,6 +131,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Board|Debug")
 	bool RunBoardStateAudit() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Board|Debug")
+	bool RunApplyValidatedMoveSmokeTest();
 
 
 protected:
@@ -269,5 +276,7 @@ private:
 	// ******************
 
 	void ValidateBoardState() const;
+
+
 
 };
