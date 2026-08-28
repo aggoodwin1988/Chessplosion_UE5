@@ -287,6 +287,205 @@ FVector ABoardManager::BoardToWorld(const FBoardCoordinate& Coordinate) const
 	return BoardToTileActorWorld(Coordinate);
 }
 
+<<<<<<< Updated upstream
+=======
+bool ABoardManager::BuildPositionSnapshot(
+	EPlayerColor ActivePlayer,
+	const FBoardCoordinate& EnPassantTarget,
+	FChessPosition& OutPosition) const
+{
+	if (!bBoardInitialized)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: BuildPositionSnapshot failed. Board is not initialized.")
+		);
+
+		return false;
+	}
+
+	if (ActivePlayer == EPlayerColor::None)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: BuildPositionSnapshot failed. ActivePlayer is None.")
+		);
+
+		return false;
+	}
+
+	const bool bEnPassantTargetIsUnset =
+		EnPassantTarget.X == INDEX_NONE
+		&& EnPassantTarget.Y == INDEX_NONE;
+
+	if (!bEnPassantTargetIsUnset && !EnPassantTarget.IsValidBoardCoordinate())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: BuildPositionSnapshot failed. EnPassantTarget is malformed: X=%d Y=%d."),
+			EnPassantTarget.X,
+			EnPassantTarget.Y
+		);
+
+		return false;
+	}
+
+	if (Tiles.Num() != ChessBoardConstants::SquareCount)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: BuildPositionSnapshot failed. Expected %d tiles, found %d."),
+			ChessBoardConstants::SquareCount,
+			Tiles.Num()
+		);
+
+		return false;
+	}
+
+	FChessPosition Snapshot;
+	Snapshot.ActivePlayer = ActivePlayer;
+	Snapshot.EnPassantTarget = EnPassantTarget;
+	Snapshot.Pieces.Reserve(PieceStatesByID.Num());
+
+	// Kay-Value Map for piece registry
+	for (const TPair<int32, FChessPieceState>& PiecePair : PieceStatesByID)
+	{
+		const int32 RegisteredPieceID = PiecePair.Key;
+		const FChessPieceState& PieceState = PiecePair.Value;
+
+		const bool bPieceStateIsValid =
+			RegisteredPieceID != INDEX_NONE
+			&& PieceState.PieceID == RegisteredPieceID
+			&& PieceState.PieceType != EPieceType::None
+			&& PieceState.PlayerColor != EPlayerColor::None
+			&& PieceState.Coordinate.IsValidBoardCoordinate()
+			&& PieceState.CurrentHealth > 0
+			&& PieceState.bIsAlive;
+
+		// Fails if piece state is invalid
+		if (!bPieceStateIsValid)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("BoardManager: BuildPositionSnapshot failed. PieceID=%d has invalid runtime state."),
+				RegisteredPieceID
+			);
+
+			return false;
+		}
+
+		Snapshot.Pieces.Add(PieceState);
+	}
+
+	Snapshot.Pieces.Sort(
+		[](const FChessPieceState& A, const FChessPieceState& B)
+		{
+			return A.PieceID < B.PieceID;
+		}
+	);
+
+	int32 OccupiedSquareCount = 0;
+
+	for (int32 TileIndex = 0; TileIndex < Tiles.Num(); ++TileIndex)
+	{
+		const FBoardTileData& Tile = Tiles[TileIndex];
+		const int32 SquareIndex = Tile.Coordinate.ToSquareIndex();
+
+		// False if board coordinate is invalid
+		if (SquareIndex == INDEX_NONE || SquareIndex != TileIndex)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("BoardManager: BuildPositionSnapshot failed. Tile index %d has mismatched coordinate (%d,%d)."),
+				TileIndex,
+				Tile.Coordinate.X,
+				Tile.Coordinate.Y
+			);
+
+			return false;
+		}
+
+		const bool bHasOccupyingPieceID = Tile.OccupyingPieceID != INDEX_NONE;
+
+		// False if tile is occupied
+		if (Tile.bIsOccupied != bHasOccupyingPieceID)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("BoardManager: BuildPositionSnapshot failed. Tile (%d,%d) has inconsistent occupancy."),
+				Tile.Coordinate.X,
+				Tile.Coordinate.Y
+			);
+
+			return false;
+		}
+
+		if (!Tile.bIsOccupied) continue;
+
+		const FChessPieceState* OccupyingPieceState = PieceStatesByID.Find(Tile.OccupyingPieceID);
+
+		// False if Tile & Piece mismatch
+		if (OccupyingPieceState == nullptr
+			|| !OccupyingPieceState->bIsAlive
+			|| OccupyingPieceState->Coordinate != Tile.Coordinate)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("BoardManager: BuildPositionSnapshot failed. Tile (%d,%d) does not match PieceID=%d."),
+				Tile.Coordinate.X,
+				Tile.Coordinate.Y,
+				Tile.OccupyingPieceID
+			);
+
+			return false;
+		}
+
+		Snapshot.OccupancyBySquare[SquareIndex] = Tile.OccupyingPieceID;
+
+		++OccupiedSquareCount;
+	}
+
+	if (OccupiedSquareCount != Snapshot.Pieces.Num())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: BuildPositionSnapshot failed. Occupied squares=%d but living pieces=%d."),
+			OccupiedSquareCount,
+			Snapshot.Pieces.Num()
+		);
+
+		return false;
+	}
+
+	for (const FChessPieceState& PieceState : Snapshot.Pieces)
+	{
+		if (Snapshot.GetPieceIDAt(PieceState.Coordinate) != PieceState.PieceID)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("BoardManager: BuildPositionSnapshot failed. PieceID=%d does not occupy its recorded coordinate."),
+				PieceState.PieceID
+			);
+
+			return false;
+		}
+	}
+
+	OutPosition = MoveTemp(Snapshot);
+	return true;
+}
+
+>>>>>>> Stashed changes
 // *************
 // PIECE QUERIES
 // *************
@@ -628,6 +827,459 @@ bool ABoardManager::MovePiece(const FBoardCoordinate& From, const FBoardCoordina
 	return MovePieceByID(MovingPieceID, To);
 }
 
+<<<<<<< Updated upstream
+=======
+/**
+* CommitStandardChessMove: Applies already-approved ordinary move or attack.
+* Currently rejects king captures (standard chess).
+* For play-testing, may implement temp allowing king capture for prototyping loss conditions.
+*/
+
+bool ABoardManager::CommitStandardChessMove(const FChessMove& Move)
+{
+	if (Move.MoveType != EChessMoveType::Move
+		&& Move.MoveType != EChessMoveType::Attack)
+	{
+		UE_LOG(LogTemp,
+			Warning,
+			TEXT("BoardManager: CommitStandardChessMove failed. MoveType=%d is not supported by the ordinary-move resolver."),
+			static_cast<int32>(Move.MoveType)
+		);
+		return false;
+	}
+
+	if (Move.MovingPieceID == INDEX_NONE
+		|| !IsInBounds(Move.From)
+		|| !IsInBounds(Move.To)
+		|| Move.From == Move.To
+		|| Move.PromotionPieceType != EPieceType::None)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitStandardChessMove failed. Move identity or coordinates are invalid."));
+		return false;
+	}
+
+	FChessPieceState* MovingPieceState = PieceStatesByID.Find(Move.MovingPieceID);
+
+	if (MovingPieceState == nullptr
+		|| !MovingPieceState->bIsAlive
+		|| MovingPieceState->Coordinate != Move.From)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: CommitStandardChessMove failed. Moving piece state does not match PieceID=%d at X=%d Y=%d."),
+			Move.MovingPieceID,
+			Move.From.X,
+			Move.From.Y
+		);
+		return false;
+	}
+
+	FBoardTileData* SourceTile = GetMutableTile(Move.From);
+	FBoardTileData* TargetTile = GetMutableTile(Move.To);
+
+	if (SourceTile == nullptr
+		|| TargetTile == nullptr
+		|| !SourceTile->bIsOccupied
+		|| SourceTile->OccupyingPieceID != Move.MovingPieceID)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitStandardChessMove failed. Source or target tile state is invalid."));
+		return false;
+	}
+
+	const bool bIsAttack = Move.MoveType == EChessMoveType::Attack;
+	FChessPieceState* CapturedPieceState = nullptr;
+
+	if (bIsAttack)
+	{
+		if (Move.TargetPieceID == INDEX_NONE
+			|| !TargetTile->bIsOccupied
+			|| TargetTile->OccupyingPieceID != Move.TargetPieceID)
+		{
+			UE_LOG(LogTemp, Warning, 
+				TEXT("BoardManager: CommitStandardChessMove failed. Attack target does not match the target tile."));
+			return false;
+		}
+
+		CapturedPieceState = PieceStatesByID.Find(Move.TargetPieceID);
+
+		if (CapturedPieceState == nullptr
+			|| !CapturedPieceState->bIsAlive
+			|| CapturedPieceState->Coordinate != Move.To
+			|| CapturedPieceState->PlayerColor == MovingPieceState->PlayerColor
+			|| CapturedPieceState->PieceType == EPieceType::King)
+		{
+			UE_LOG(LogTemp, Warning, 
+				TEXT("BoardManager: CommitStandardChessMove failed. Attack target state is invalid."));
+			return false;
+		}
+	}
+	else if (TargetTile->bIsOccupied || Move.TargetPieceID != INDEX_NONE)
+	{
+		UE_LOG(LogTemp, Warning, 
+			TEXT("BoardManager: CommitStandardChessMove failed. Move destination is not empty."));
+		return false;
+	}
+
+	AChessPieceActor* CapturedPieceActor = bIsAttack
+		? GetPieceActor(Move.TargetPieceID)
+		: nullptr;
+
+	// All validation is complete. Apply the logical mutation as one transaction.
+	InternalSetOccupancy(Move.From, INDEX_NONE);
+	InternalSetOccupancy(Move.To, Move.MovingPieceID);
+
+	MovingPieceState->Coordinate = Move.To;
+	MovingPieceState->bHasMoved = true;
+
+	if (bIsAttack)
+	{
+		CapturedPieceState->bIsAlive = false;
+
+		if (IsValid(CapturedPieceActor))
+		{
+			CapturedPieceActor->Destroy();
+		}
+
+		PieceStatesByID.Remove(Move.TargetPieceID);
+		PieceActorsByID.Remove(Move.TargetPieceID);
+		PieceDefinitionsByID.Remove(Move.TargetPieceID);
+	}
+
+	if (!SyncPieceActorToState(Move.MovingPieceID))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: CommitStandardChessMove completed logically, but failed to sync PieceID=%d's visual actor."),
+			Move.MovingPieceID
+		);
+	}
+
+	ValidateBoardState();
+	return true;
+}
+
+// -----------
+// SMOKE TESTS
+// -----------
+// 1.
+bool ABoardManager::RunApplyValidatedMoveSmokeTest()
+{
+#if UE_BUILD_SHIPPING
+	return false;
+#else
+	UE_LOG(LogTemp, Display, TEXT("BoardManager SmokeTest: Starting ApplyValidatedMove Smoke Test."));
+
+	if (!bBoardInitialized) InitializeBoard();
+
+	if (TileActors.Num() != Tiles.Num()) SpawnVisualBoard();
+
+	if (PawnDefinition == nullptr || !PawnDefinition->IsValidDefinition())
+	{
+		UE_LOG(LogTemp, Error, TEXT("BoardManager SmokeTest: Failed. PawnDefinition is missing or invalid."));
+		return false;
+	}
+
+	bool bAllTestsPassed = true;
+
+	auto ReportStep = [&bAllTestsPassed](const FString& StepName, const bool bPassed)
+		{
+			if (bPassed)
+			{
+				UE_LOG(LogTemp, Display, TEXT("BoardManager SmokeTest PASS: %s"), *StepName);
+			}
+			else
+			{
+				bAllTestsPassed = false;
+				UE_LOG(LogTemp, Error, TEXT("BoardManager SmokeTest FAIL: %s"), *StepName);
+			}
+		};
+
+	auto ResetToEmptyBoard = [this]() -> bool
+		{
+			if (!bBoardInitialized)
+			{
+				InitializeBoard();
+			}
+
+			ClearBoard();
+
+			if (TileActors.Num() != Tiles.Num())
+			{
+				SpawnVisualBoard();
+			}
+
+			return RunBoardStateAudit();
+		};
+
+	auto SpawnPawnForTest = [this](const EPlayerColor PlayerColor, const FBoardCoordinate& Coordinate, int32& OutPieceID) -> bool
+		{
+			OutPieceID = INDEX_NONE;
+
+			if (PawnDefinition == nullptr)
+			{
+				return false;
+			}
+
+			return SpawnPiece(
+				PawnDefinition,
+				PlayerColor,
+				Coordinate,
+				OutPieceID
+			);
+		};
+
+	// ------------------------------------------------------------
+	// TEST 1: ordinary empty-tile move succeeds.
+	// ------------------------------------------------------------
+
+	{
+		const bool bResetSucceeded = ResetToEmptyBoard();
+		ReportStep(TEXT("Test 1 setup: reset to empty board"), bResetSucceeded);
+
+		int32 WhitePawnID = INDEX_NONE;
+
+		const FBoardCoordinate StartCoordinate(3, 4);
+		const FBoardCoordinate TargetCoordinate(3, 3);
+
+		const bool bSpawnSucceeded =
+			bResetSucceeded
+			&& SpawnPawnForTest(EPlayerColor::White, StartCoordinate, WhitePawnID);
+
+		ReportStep(TEXT("Test 1 setup: spawn white pawn"), bSpawnSucceeded);
+
+		FChessMove Move;
+		Move.MoveType = EChessMoveType::Move;
+		Move.From = StartCoordinate;
+		Move.To = TargetCoordinate;
+		Move.MovingPieceID = WhitePawnID;
+		Move.TargetPieceID = INDEX_NONE;
+		Move.PromotionPieceType = EPieceType::None;
+
+		const bool bMoveSucceeded =
+			bSpawnSucceeded
+			&& ApplyValidatedMove(Move);
+
+		FChessPieceState MovedPieceState;
+		const bool bStateMatches =
+			bMoveSucceeded
+			&& GetPieceState(WhitePawnID, MovedPieceState)
+			&& MovedPieceState.Coordinate == TargetCoordinate
+			&& GetOccupyingPieceID(StartCoordinate) == INDEX_NONE
+			&& GetOccupyingPieceID(TargetCoordinate) == WhitePawnID
+			&& MovedPieceState.bHasMoved;
+
+		ReportStep(TEXT("Test 1: ordinary empty-tile move succeeds and board state updates"), bStateMatches);
+	}
+
+	// ------------------------------------------------------------
+	// TEST 2: enemy capture succeeds.
+	// ------------------------------------------------------------
+
+	{
+		const bool bResetSucceeded = ResetToEmptyBoard();
+		ReportStep(TEXT("Test 2 setup: reset to empty board"), bResetSucceeded);
+
+		int32 WhitePawnID = INDEX_NONE;
+		int32 BlackPawnID = INDEX_NONE;
+
+		const FBoardCoordinate WhiteStartCoordinate(3, 4);
+		const FBoardCoordinate BlackTargetCoordinate(4, 3);
+
+		const bool bWhiteSpawnSucceeded =
+			bResetSucceeded
+			&& SpawnPawnForTest(EPlayerColor::White, WhiteStartCoordinate, WhitePawnID);
+
+		const bool bBlackSpawnSucceeded =
+			bWhiteSpawnSucceeded
+			&& SpawnPawnForTest(EPlayerColor::Black, BlackTargetCoordinate, BlackPawnID);
+
+		ReportStep(TEXT("Test 2 setup: spawn opposing pawns"), bBlackSpawnSucceeded);
+
+		FChessMove Move;
+		Move.MoveType = EChessMoveType::Attack;
+		Move.From = WhiteStartCoordinate;
+		Move.To = BlackTargetCoordinate;
+		Move.MovingPieceID = WhitePawnID;
+		Move.TargetPieceID = BlackPawnID;
+		Move.PromotionPieceType = EPieceType::None;
+
+		const bool bCaptureSucceeded =
+			bBlackSpawnSucceeded
+			&& ApplyValidatedMove(Move);
+
+		FChessPieceState WhitePieceState;
+		FChessPieceState BlackPieceState;
+
+		const bool bWhiteStateMatches =
+			bCaptureSucceeded
+			&& GetPieceState(WhitePawnID, WhitePieceState)
+			&& WhitePieceState.Coordinate == BlackTargetCoordinate
+			&& WhitePieceState.bHasMoved
+			&& GetOccupyingPieceID(WhiteStartCoordinate) == INDEX_NONE
+			&& GetOccupyingPieceID(BlackTargetCoordinate) == WhitePawnID;
+
+		const bool bBlackWasRemoved =
+			bCaptureSucceeded
+			&& !GetPieceState(BlackPawnID, BlackPieceState)
+			&& GetPieceActor(BlackPawnID) == nullptr
+			&& GetPieceDefinition(BlackPawnID) == nullptr;
+
+		ReportStep(TEXT("Test 2: enemy capture succeeds and captured piece is removed"), bWhiteStateMatches && bBlackWasRemoved);
+	}
+
+	// ------------------------------------------------------------
+	// TEST 3: friendly attack fails.
+	// ------------------------------------------------------------
+
+	{
+		const bool bResetSucceeded = ResetToEmptyBoard();
+		ReportStep(TEXT("Test 3 setup: reset to empty board"), bResetSucceeded);
+
+		int32 FirstWhitePawnID = INDEX_NONE;
+		int32 SecondWhitePawnID = INDEX_NONE;
+
+		const FBoardCoordinate FirstWhiteCoordinate(2, 4);
+		const FBoardCoordinate SecondWhiteCoordinate(3, 3);
+
+		const bool bFirstSpawnSucceeded =
+			bResetSucceeded
+			&& SpawnPawnForTest(EPlayerColor::White, FirstWhiteCoordinate, FirstWhitePawnID);
+
+		const bool bSecondSpawnSucceeded =
+			bFirstSpawnSucceeded
+			&& SpawnPawnForTest(EPlayerColor::White, SecondWhiteCoordinate, SecondWhitePawnID);
+
+		ReportStep(TEXT("Test 3 setup: spawn friendly pawns"), bSecondSpawnSucceeded);
+
+		FChessMove Move;
+		Move.MoveType = EChessMoveType::Attack;
+		Move.From = FirstWhiteCoordinate;
+		Move.To = SecondWhiteCoordinate;
+		Move.MovingPieceID = FirstWhitePawnID;
+		Move.TargetPieceID = SecondWhitePawnID;
+		Move.PromotionPieceType = EPieceType::None;
+
+		const bool bFriendlyAttackFailed =
+			bSecondSpawnSucceeded
+			&& !ApplyValidatedMove(Move);
+
+		const bool bBoardStatePreserved =
+			bFriendlyAttackFailed
+			&& GetOccupyingPieceID(FirstWhiteCoordinate) == FirstWhitePawnID
+			&& GetOccupyingPieceID(SecondWhiteCoordinate) == SecondWhitePawnID
+			&& RunBoardStateAudit();
+
+		ReportStep(TEXT("Test 3: friendly occupied attack fails and board state is preserved"), bBoardStatePreserved);
+	}
+
+	// ------------------------------------------------------------
+	// TEST 4: move into occupied tile fails if MoveType is Move.
+	// ------------------------------------------------------------
+
+	{
+		const bool bResetSucceeded = ResetToEmptyBoard();
+		ReportStep(TEXT("Test 4 setup: reset to empty board"), bResetSucceeded);
+
+		int32 WhitePawnID = INDEX_NONE;
+		int32 BlackPawnID = INDEX_NONE;
+
+		const FBoardCoordinate WhiteCoordinate(4, 4);
+		const FBoardCoordinate OccupiedTargetCoordinate(4, 3);
+
+		const bool bWhiteSpawnSucceeded =
+			bResetSucceeded
+			&& SpawnPawnForTest(EPlayerColor::White, WhiteCoordinate, WhitePawnID);
+
+		const bool bBlackSpawnSucceeded =
+			bWhiteSpawnSucceeded
+			&& SpawnPawnForTest(EPlayerColor::Black, OccupiedTargetCoordinate, BlackPawnID);
+
+		ReportStep(TEXT("Test 4 setup: spawn pawn and occupied target"), bBlackSpawnSucceeded);
+
+		FChessMove Move;
+		Move.MoveType = EChessMoveType::Move;
+		Move.From = WhiteCoordinate;
+		Move.To = OccupiedTargetCoordinate;
+		Move.MovingPieceID = WhitePawnID;
+		Move.TargetPieceID = INDEX_NONE;
+		Move.PromotionPieceType = EPieceType::None;
+
+		const bool bOccupiedMoveFailed =
+			bBlackSpawnSucceeded
+			&& !ApplyValidatedMove(Move);
+
+		const bool bBoardStatePreserved =
+			bOccupiedMoveFailed
+			&& GetOccupyingPieceID(WhiteCoordinate) == WhitePawnID
+			&& GetOccupyingPieceID(OccupiedTargetCoordinate) == BlackPawnID
+			&& RunBoardStateAudit();
+
+		ReportStep(TEXT("Test 4: non-attack move into occupied tile fails and board state is preserved"), bBoardStatePreserved);
+	}
+
+	// ------------------------------------------------------------
+	// TEST 5: malformed source fails.
+	// ------------------------------------------------------------
+
+	{
+		const bool bResetSucceeded = ResetToEmptyBoard();
+		ReportStep(TEXT("Test 5 setup: reset to empty board"), bResetSucceeded);
+
+		int32 WhitePawnID = INDEX_NONE;
+
+		const FBoardCoordinate RealCoordinate(5, 4);
+		const FBoardCoordinate WrongFromCoordinate(6, 4);
+		const FBoardCoordinate TargetCoordinate(5, 3);
+
+		const bool bSpawnSucceeded =
+			bResetSucceeded
+			&& SpawnPawnForTest(EPlayerColor::White, RealCoordinate, WhitePawnID);
+
+		ReportStep(TEXT("Test 5 setup: spawn white pawn"), bSpawnSucceeded);
+
+		FChessMove Move;
+		Move.MoveType = EChessMoveType::Move;
+		Move.From = WrongFromCoordinate;
+		Move.To = TargetCoordinate;
+		Move.MovingPieceID = WhitePawnID;
+		Move.TargetPieceID = INDEX_NONE;
+		Move.PromotionPieceType = EPieceType::None;
+
+		const bool bMalformedMoveFailed =
+			bSpawnSucceeded
+			&& !ApplyValidatedMove(Move);
+
+		const bool bBoardStatePreserved =
+			bMalformedMoveFailed
+			&& GetOccupyingPieceID(RealCoordinate) == WhitePawnID
+			&& GetOccupyingPieceID(TargetCoordinate) == INDEX_NONE
+			&& RunBoardStateAudit();
+
+		ReportStep(TEXT("Test 5: mismatched source coordinate fails and board state is preserved"), bBoardStatePreserved);
+	}
+
+	// Leave the board in normal standard-starting state after the smoke test,
+	// so the level is useful after the test runs.
+	const bool bRestoredStandardBoard =
+		InitializeStandardStartingPieces()
+		&& RunBoardStateAudit();
+
+	ReportStep(TEXT("Final cleanup: restore standard starting board"), bRestoredStandardBoard);
+
+	UE_LOG(
+		LogTemp,
+		Display,
+		TEXT("BoardManager SmokeTest: ApplyValidatedMove smoke test complete. Result=%s"),
+		bAllTestsPassed ? TEXT("PASS") : TEXT("FAIL")
+	);
+
+	return bAllTestsPassed;
+#endif
+}
+
+>>>>>>> Stashed changes
 // ************
 // VISUAL BOARD
 // ************
