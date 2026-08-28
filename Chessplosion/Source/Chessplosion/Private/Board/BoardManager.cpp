@@ -1,9 +1,11 @@
 
+
 #include "Board/BoardManager.h"
 #include "Board/BoardTileActor.h"
 #include "ChessPieceActor.h"
 #include "Data/ChessPieceDefinition.h"
 #include "Data/ChessPieceVisualsDefinition.h"
+#include "Rules/ChessRulesEngine.h"
 
 #include "Engine/World.h"
 
@@ -28,6 +30,77 @@ void ABoardManager::BeginPlay()
 	SpawnVisualBoard();
 
 	if (bSpawnStandardPiecesOnBeginPlay) InitializeStandardStartingPieces();
+
+	// TEST: TEMPORARY KNIGHT
+#if !UE_BUILD_SHIPPING
+	if (bSpawnStandardPiecesOnBeginPlay)
+	{
+		FChessPosition DebugPosition;
+
+		const bool bBuiltPosition = BuildPositionSnapshot(
+			EPlayerColor::Black,
+			FBoardCoordinate(),
+			DebugPosition
+		);
+
+		const FBoardCoordinate BlackKnightCoordinate(1, 0);
+		const int32 BlackKnightID =
+			DebugPosition.GetPieceIDAt(BlackKnightCoordinate);
+
+		TArray<FChessMove> KnightMoves;
+
+		const bool bGeneratedKnightMoves =
+			bBuiltPosition
+			&& FChessRulesEngine::GeneratePseudoLegalMovesForPiece(
+				DebugPosition,
+				BlackKnightID,
+				KnightMoves
+			);
+
+		const bool bHasH6Move =
+			KnightMoves.ContainsByPredicate(
+				[](const FChessMove& Move)
+				{
+					return Move.To == FBoardCoordinate(0, 2);
+				}
+			);
+
+		const bool bHasF6Move =
+			KnightMoves.ContainsByPredicate(
+				[](const FChessMove& Move)
+				{
+					return Move.To == FBoardCoordinate(2, 2);
+				}
+			);
+
+		ensureAlwaysMsgf(
+			bGeneratedKnightMoves,
+			TEXT("Stage 2B: Failed to generate moves for the Black Knight at g8.")
+		);
+
+		ensureAlwaysMsgf(
+			KnightMoves.Num() == 2,
+			TEXT("Stage 2B: Starting Black Knight should have 2 candidates; found %d."),
+			KnightMoves.Num()
+		);
+
+		ensureAlwaysMsgf(
+			bHasH6Move && bHasF6Move,
+			TEXT("Stage 2B: Starting Black Knight should be able to move to h6 and f6.")
+		);
+
+		UE_LOG(
+			LogTemp,
+			Display,
+			TEXT("Stage 2B Knight test: Generated=%s, PieceID=%d, Moves=%d, H6=%s, F6=%s"),
+			bGeneratedKnightMoves ? TEXT("true") : TEXT("false"),
+			BlackKnightID,
+			KnightMoves.Num(),
+			bHasH6Move ? TEXT("true") : TEXT("false"),
+			bHasF6Move ? TEXT("true") : TEXT("false")
+		);
+	}
+#endif
 
 }
 
@@ -68,14 +141,12 @@ bool ABoardManager::InitializeStandardStartingPieces()
 {
 	if (!bBoardInitialized) InitializeBoard();
 
-	if (BoardWidth != 8 || BoardHeight != 8)
+	if (BoardWidth != ChessBoardConstants::Width || BoardHeight != ChessBoardConstants::Height)
 	{
 		UE_LOG(
 			LogTemp,
 			Warning,
-			TEXT("BoardManager: InitializeStandardStartingPieces failed. Standard board requires 8x8. This board is %dx%d."),
-			BoardWidth,
-			BoardHeight
+			TEXT("BoardManager: InitializeStandardStartingPieces failed. Standard board requires 8x8.")
 		);
 
 		return false;
@@ -99,10 +170,10 @@ bool ABoardManager::InitializeStandardStartingPieces()
 	bool bAllPiecesSpawned = true;
 
 	// Current board convention:
-	// Black back rank: Y = 7
-	// Black pawns: Y = 6
-	// White panws: Y = 1
-	// White back rank: Y = 0
+	// Black back rank: Y = 0
+	// Black pawns: Y = 1
+	// White pawns: Y = 6
+	// White back rank: Y = 7
 
 	for (int32 X = 0; X < BoardWidth; ++X)
 	{
@@ -111,25 +182,25 @@ bool ABoardManager::InitializeStandardStartingPieces()
 		bAllPiecesSpawned &= SpawnStartingPiece(
 			BackRankPieceType,
 			EPlayerColor::Black,
-			FBoardCoordinate(X, 7)
+			FBoardCoordinate(X, 0)
 		);
 
 		bAllPiecesSpawned &= SpawnStartingPiece(
 			EPieceType::Pawn,
 			EPlayerColor::Black,
-			FBoardCoordinate(X, 6)
+			FBoardCoordinate(X, 1)
 		);
 
 		bAllPiecesSpawned &= SpawnStartingPiece(
 			EPieceType::Pawn,
 			EPlayerColor::White,
-			FBoardCoordinate(X, 1)
+			FBoardCoordinate(X, 6)
 		);
 
 		bAllPiecesSpawned &= SpawnStartingPiece(
 			BackRankPieceType,
 			EPlayerColor::White,
-			FBoardCoordinate(X, 0)
+			FBoardCoordinate(X, 7)
 		);
 	}
 
@@ -140,7 +211,7 @@ bool ABoardManager::InitializeStandardStartingPieces()
 		UE_LOG(
 			LogTemp,
 			Warning,
-			TEXT("BoardManager: InitializeStandardStartingPieces completed with <0 failed piece spawns.")
+			TEXT("BoardManager: InitializeStandardStartingPieces completed with one or more failed piece spawns.")
 		);
 	}
 
@@ -214,10 +285,7 @@ void ABoardManager::RebuildBoard()
 
 bool ABoardManager::IsInBounds(const FBoardCoordinate& Coordinate) const
 {
-	return Coordinate.X >= 0
-		&& Coordinate.X < BoardWidth
-		&& Coordinate.Y >= 0
-		&& Coordinate.Y < BoardHeight;
+	return Coordinate.IsValidBoardCoordinate();
 }
 
 // Cannot expose struct as pointers, so this:
@@ -255,11 +323,14 @@ int32 ABoardManager::GetOccupyingPieceID(const FBoardCoordinate& Coordinate) con
 
 FVector ABoardManager::BoardToTileActorWorld(const FBoardCoordinate& Coordinate) const
 {
-	// Raw visual tile actor placement.
-	// Preserves board layout that is already working.
+	// Presentation may mirror X without changing logical coordinates.
+
+	const int32 VisualX = bMirrorBoardXForPresentation
+		? BoardWidth - 1 - Coordinate.X
+		: Coordinate.X;
 
 	return GetActorLocation() + FVector(
-		Coordinate.X * TileSize,
+		VisualX * TileSize,
 		0.0f,
 		Coordinate.Y * TileSize
 	);
@@ -287,8 +358,6 @@ FVector ABoardManager::BoardToWorld(const FBoardCoordinate& Coordinate) const
 	return BoardToTileActorWorld(Coordinate);
 }
 
-<<<<<<< Updated upstream
-=======
 bool ABoardManager::BuildPositionSnapshot(
 	EPlayerColor ActivePlayer,
 	const FBoardCoordinate& EnPassantTarget,
@@ -366,7 +435,6 @@ bool ABoardManager::BuildPositionSnapshot(
 			&& PieceState.CurrentHealth > 0
 			&& PieceState.bIsAlive;
 
-		// Fails if piece state is invalid
 		if (!bPieceStateIsValid)
 		{
 			UE_LOG(
@@ -396,7 +464,6 @@ bool ABoardManager::BuildPositionSnapshot(
 		const FBoardTileData& Tile = Tiles[TileIndex];
 		const int32 SquareIndex = Tile.Coordinate.ToSquareIndex();
 
-		// False if board coordinate is invalid
 		if (SquareIndex == INDEX_NONE || SquareIndex != TileIndex)
 		{
 			UE_LOG(
@@ -413,7 +480,6 @@ bool ABoardManager::BuildPositionSnapshot(
 
 		const bool bHasOccupyingPieceID = Tile.OccupyingPieceID != INDEX_NONE;
 
-		// False if tile is occupied
 		if (Tile.bIsOccupied != bHasOccupyingPieceID)
 		{
 			UE_LOG(
@@ -431,7 +497,6 @@ bool ABoardManager::BuildPositionSnapshot(
 
 		const FChessPieceState* OccupyingPieceState = PieceStatesByID.Find(Tile.OccupyingPieceID);
 
-		// False if Tile & Piece mismatch
 		if (OccupyingPieceState == nullptr
 			|| !OccupyingPieceState->bIsAlive
 			|| OccupyingPieceState->Coordinate != Tile.Coordinate)
@@ -485,7 +550,6 @@ bool ABoardManager::BuildPositionSnapshot(
 	return true;
 }
 
->>>>>>> Stashed changes
 // *************
 // PIECE QUERIES
 // *************
@@ -685,20 +749,40 @@ bool ABoardManager::SpawnPiece(
 	return true;
 }
 
+
 bool ABoardManager::RemovePieceByID(int32 PieceID)
 {
 	FChessPieceState* PieceState = PieceStatesByID.Find(PieceID);
 
-	if (PieceState == nullptr) return false;
+	if (PieceState == nullptr || !IsInBounds(PieceState->Coordinate))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: RemovePieceByID failed. PieceID=%d has no valid registred state."),
+			PieceID
+		);
+		return false;
+	}
 
 	const FBoardCoordinate Coordinate = PieceState->Coordinate;
 
 	FBoardTileData* Tile = GetMutableTile(Coordinate);
 
-	if (Tile != nullptr && Tile->OccupyingPieceID == PieceID)
+	if (Tile == nullptr
+		|| !Tile->bIsOccupied
+		|| Tile->OccupyingPieceID != PieceID)
 	{
-		InternalSetOccupancy(Coordinate, INDEX_NONE);
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: RemovePieceByID failed. Tile occupany does not match PieceID=%d."),
+			PieceID
+		);
+		return false;
 	}
+
+	InternalSetOccupancy(Coordinate, INDEX_NONE);
 
 	AChessPieceActor* PieceActor = GetPieceActor(PieceID);
 
@@ -733,6 +817,10 @@ bool ABoardManager::PlacePiece(int32 PieceID, const FBoardCoordinate& Coordinate
 	return true;
 }
 
+/**
+* MovePieceByID: Low-level empty-tile relocation only.
+* For captures, use BoardManager::ApplyValidatedMove().
+*/
 bool ABoardManager::MovePieceByID(int32 PieceID, const FBoardCoordinate& TargetCoordinate)
 {
 	FChessPieceState* MovingPieceState = PieceStatesByID.Find(PieceID);
@@ -817,7 +905,31 @@ bool ABoardManager::MovePieceByID(int32 PieceID, const FBoardCoordinate& TargetC
 	return true;
 }
 
-// Move only to empty tile <--- Recheck for layer RuleSystem attack/move validation
+
+/**
+* ApplyValidatedMove: Public dispatcher for approved move execution.
+*/
+bool ABoardManager::ApplyValidatedMove(const FChessMove& Move)
+{
+	if (Move.MoveType == EChessMoveType::Move || Move.MoveType == EChessMoveType::Attack)
+	{
+		return CommitStandardChessMove(Move);
+	}
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("BoardManager: ApplyValidatedMove failed. MoveType=%d is unsupported."),
+		static_cast<int32>(Move.MoveType)
+	);
+
+	return false;
+}
+
+/** Legacy convenience wrapper for empty - tile movement.
+*	Does not support captures. Prefer ApplyValidatedMove() for rules-approved moves.
+*/
+
 bool ABoardManager::MovePiece(const FBoardCoordinate& From, const FBoardCoordinate& To)
 {
 	const int32 MovingPieceID = GetOccupyingPieceID(From);
@@ -827,8 +939,6 @@ bool ABoardManager::MovePiece(const FBoardCoordinate& From, const FBoardCoordina
 	return MovePieceByID(MovingPieceID, To);
 }
 
-<<<<<<< Updated upstream
-=======
 /**
 * CommitStandardChessMove: Applies already-approved ordinary move or attack.
 * Currently rejects king captures (standard chess).
@@ -896,8 +1006,7 @@ bool ABoardManager::CommitStandardChessMove(const FChessMove& Move)
 			|| !TargetTile->bIsOccupied
 			|| TargetTile->OccupyingPieceID != Move.TargetPieceID)
 		{
-			UE_LOG(LogTemp, Warning, 
-				TEXT("BoardManager: CommitStandardChessMove failed. Attack target does not match the target tile."));
+			UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitStandardChessMove failed. Attack target does not match the target tile."));
 			return false;
 		}
 
@@ -909,15 +1018,13 @@ bool ABoardManager::CommitStandardChessMove(const FChessMove& Move)
 			|| CapturedPieceState->PlayerColor == MovingPieceState->PlayerColor
 			|| CapturedPieceState->PieceType == EPieceType::King)
 		{
-			UE_LOG(LogTemp, Warning, 
-				TEXT("BoardManager: CommitStandardChessMove failed. Attack target state is invalid."));
+			UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitStandardChessMove failed. Attack target state is invalid."));
 			return false;
 		}
 	}
 	else if (TargetTile->bIsOccupied || Move.TargetPieceID != INDEX_NONE)
 	{
-		UE_LOG(LogTemp, Warning, 
-			TEXT("BoardManager: CommitStandardChessMove failed. Move destination is not empty."));
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitStandardChessMove failed. Move destination is not empty."));
 		return false;
 	}
 
@@ -1279,7 +1386,6 @@ bool ABoardManager::RunApplyValidatedMoveSmokeTest()
 #endif
 }
 
->>>>>>> Stashed changes
 // ************
 // VISUAL BOARD
 // ************
@@ -1355,6 +1461,8 @@ void ABoardManager::SpawnVisualBoard()
 			TileActors[TileIndex] = SpawnedTile;
 		}
 	}
+
+	ValidateBoardState();
 }
 
 // **********************
@@ -1463,47 +1571,9 @@ UChessPieceDefinition* ABoardManager::GetDefinitionForPieceType(EPieceType Piece
 
 EPieceType ABoardManager::GetBackRankPieceTypeForX(int32 X) const
 {
-	// Standard chess back rank from White's queen-side to king-side:
-	// Rook, Knight, Bishop, Queen, King, Bishop, Knight, Rook
-	//
-	// Observed board convention placed (0,0) at bottom-right.
-	// If bXZeroIsWhiteKingside is true, X=0 is treated as White's king-side rook.
-	// That means the King & Queen are horizontally mirrored.
+	// Black-oriented h-file-to-a-file order. Presentation mirroring is handled only by
+	// BoardToTileActorWorld().
 
-	if (bXZeroIsWhiteKingside)
-	{
-		switch (X)
-		{
-		case 0:
-			return EPieceType::Rook;
-
-		case 1:
-			return EPieceType::Knight;
-
-		case 2:
-			return EPieceType::Bishop;
-
-		case 3:
-			return EPieceType::King;
-
-		case 4:
-			return EPieceType::Queen;
-
-		case 5:
-			return EPieceType::Bishop;
-
-		case 6:
-			return EPieceType::Knight;
-
-		case 7:
-			return EPieceType::Rook;
-
-		default:
-			return EPieceType::None;
-		}
-	}
-
-	// Normal X=0 queen-side convention.
 	switch (X)
 	{
 	case 0:
@@ -1516,10 +1586,10 @@ EPieceType ABoardManager::GetBackRankPieceTypeForX(int32 X) const
 		return EPieceType::Bishop;
 
 	case 3:
-		return EPieceType::Queen;
+		return EPieceType::King; // Black default: e8
 
 	case 4:
-		return EPieceType::King;
+		return EPieceType::Queen; // Black default: d8
 
 	case 5:
 		return EPieceType::Bishop;
@@ -1636,45 +1706,297 @@ bool ABoardManager::AreStandardPieceDefinitionsReady() const
 
 void ABoardManager::ValidateBoardState() const
 {
-	ensureMsgf(
-		Tiles.Num() == BoardWidth * BoardHeight,
-		TEXT("BoardManager tile count mismatch. Expected %d, got %d."),
-		BoardWidth * BoardHeight,
-		Tiles.Num()
+#if !UE_BUILD_SHIPPING
+	ensureAlwaysMsgf(
+		RunBoardStateAudit(),
+		TEXT("BoardManager full state audit failed. See output log for details.")
 	);
+#endif
+}
+
+bool ABoardManager::RunBoardStateAudit() const
+{
+	bool bIsValid = true;
+
+	auto ReportFailure = [&bIsValid](const FString& Message)
+		{
+			bIsValid = false;
+			UE_LOG(LogTemp, Error, TEXT("BoardManager audit: %s"), *Message);
+		};
+
+	if (!bBoardInitialized)
+	{
+		if (!Tiles.IsEmpty()
+			|| !TileActors.IsEmpty()
+			|| !PieceStatesByID.IsEmpty()
+			|| !PieceActorsByID.IsEmpty()
+			|| !PieceDefinitionsByID.IsEmpty())
+		{
+			ReportFailure(TEXT("Board is marked uninitialized but runtime board data is not empty."));
+		}
+
+		return bIsValid;
+	}
+
+	if (BoardWidth != ChessBoardConstants::Width
+		|| BoardHeight != ChessBoardConstants::Height)
+	{
+		ReportFailure(FString::Printf(
+			TEXT("Board dimensions must remain 8x8. Current dimensions are %dx%d."),
+			BoardWidth,
+			BoardHeight
+		));
+	}
+
+	if (Tiles.Num() != ChessBoardConstants::SquareCount)
+	{
+		ReportFailure(FString::Printf(
+			TEXT("Tile count mismatch. Expected %d, got %d."),
+			ChessBoardConstants::SquareCount,
+			Tiles.Num()
+		));
+	}
 
 	TSet<int32> OccupiedPieceIDs;
 
-	for (const FBoardTileData& Tile : Tiles)
+	for (int32 TileIndex = 0; TileIndex < Tiles.Num(); ++TileIndex)
 	{
-		if (!Tile.bIsOccupied)
-		{
-			ensureMsgf(
-				Tile.OccupyingPieceID == INDEX_NONE,
-				TEXT("BoardManager invalid tile state. Tile marked unoccupied but has PieceID=%d."),
-				Tile.OccupyingPieceID
-			);
+		const FBoardTileData& Tile = Tiles[TileIndex];
+		const FBoardCoordinate ExpectedCoordinate(
+			TileIndex % BoardWidth,
+			TileIndex / BoardWidth
+		);
 
+		if (!IsInBounds(Tile.Coordinate))
+		{
+			ReportFailure(FString::Printf(
+				TEXT("Tile index %d has an out-of-bounds coordinate (%d,%d)."),
+				TileIndex,
+				Tile.Coordinate.X,
+				Tile.Coordinate.Y
+			));
 			continue;
 		}
 
-		ensureMsgf(
-			Tile.OccupyingPieceID != INDEX_NONE,
-			TEXT("BoardManager invalid tile state. Tile marked occupied but PieceID is INDEX_NONE.")
-		);
+		if (Tile.Coordinate != ExpectedCoordinate)
+		{
+			ReportFailure(FString::Printf(
+				TEXT("Tile index %d stores coordinate (%d,%d), expected (%d,%d)."),
+				TileIndex,
+				Tile.Coordinate.X,
+				Tile.Coordinate.Y,
+				ExpectedCoordinate.X,
+				ExpectedCoordinate.Y
+			));
+		}
 
-		ensureMsgf(
-			!OccupiedPieceIDs.Contains(Tile.OccupyingPieceID),
-			TEXT("BoardManager invalid state. PieceID=%d appears on more than one tile."),
-			Tile.OccupyingPieceID
-		);
+		const bool bHasOccupantID = Tile.OccupyingPieceID != INDEX_NONE;
 
-		OccupiedPieceIDs.Add(Tile.OccupyingPieceID);
+		if (Tile.bIsOccupied != bHasOccupantID)
+		{
+			ReportFailure(FString::Printf(
+				TEXT("Tile (%d,%d) has inconsistent occupancy flags for PieceID=%d."),
+				Tile.Coordinate.X,
+				Tile.Coordinate.Y,
+				Tile.OccupyingPieceID
+			));
+		}
 
-		ensureMsgf(
-			PieceStatesByID.Contains(Tile.OccupyingPieceID),
-			TEXT("BoardManager invalid state. Tile references PieceID=%d, but no runtime piece state exists."),
-			Tile.OccupyingPieceID
-		);
+		if (!bHasOccupantID)
+		{
+			continue;
+		}
+
+		if (OccupiedPieceIDs.Contains(Tile.OccupyingPieceID))
+		{
+			ReportFailure(FString::Printf(
+				TEXT("PieceID=%d appears on more than one tile."),
+				Tile.OccupyingPieceID
+			));
+		}
+		else
+		{
+			OccupiedPieceIDs.Add(Tile.OccupyingPieceID);
+		}
+
+		const FChessPieceState* PieceState = PieceStatesByID.Find(Tile.OccupyingPieceID);
+
+		if (PieceState == nullptr)
+		{
+			ReportFailure(FString::Printf(
+				TEXT("Tile (%d,%d) references PieceID=%d, but no piece state exists."),
+				Tile.Coordinate.X,
+				Tile.Coordinate.Y,
+				Tile.OccupyingPieceID
+			));
+			continue;
+		}
+
+		if (!PieceState->bIsAlive || PieceState->Coordinate != Tile.Coordinate)
+		{
+			ReportFailure(FString::Printf(
+				TEXT("Tile (%d,%d) and PieceID=%d state disagree."),
+				Tile.Coordinate.X,
+				Tile.Coordinate.Y,
+				Tile.OccupyingPieceID
+			));
+		}
 	}
+
+	for (const TPair<int32, FChessPieceState>& StatePair : PieceStatesByID)
+	{
+		const int32 RegisteredPieceID = StatePair.Key;
+		const FChessPieceState& PieceState = StatePair.Value;
+
+		if (RegisteredPieceID == INDEX_NONE || PieceState.PieceID != RegisteredPieceID)
+		{
+			ReportFailure(FString::Printf(
+				TEXT("Piece-state registry key %d does not match stored PieceID=%d."),
+				RegisteredPieceID,
+				PieceState.PieceID
+			));
+		}
+
+		if (!PieceState.bIsAlive)
+		{
+			ReportFailure(FString::Printf(
+				TEXT("PieceID=%d remains registered but is marked dead."),
+				RegisteredPieceID
+			));
+		}
+
+		if (!IsInBounds(PieceState.Coordinate))
+		{
+			ReportFailure(FString::Printf(
+				TEXT("PieceID=%d has out-of-bounds coordinate (%d,%d)."),
+				RegisteredPieceID,
+				PieceState.Coordinate.X,
+				PieceState.Coordinate.Y
+			));
+		}
+		else
+		{
+			const FBoardTileData* Tile = GetTile(PieceState.Coordinate);
+
+			if (Tile == nullptr
+				|| !Tile->bIsOccupied
+				|| Tile->OccupyingPieceID != RegisteredPieceID)
+			{
+				ReportFailure(FString::Printf(
+					TEXT("PieceID=%d does not own its recorded tile (%d,%d)."),
+					RegisteredPieceID,
+					PieceState.Coordinate.X,
+					PieceState.Coordinate.Y
+				));
+			}
+		}
+
+		const TObjectPtr<AChessPieceActor>* ActorEntry = PieceActorsByID.Find(RegisteredPieceID);
+
+		if (ActorEntry == nullptr || !IsValid(ActorEntry->Get()))
+		{
+			ReportFailure(FString::Printf(
+				TEXT("PieceID=%d has no valid piece actor."),
+				RegisteredPieceID
+			));
+		}
+		else if (ActorEntry->Get()->PieceID != RegisteredPieceID)
+		{
+			ReportFailure(FString::Printf(
+				TEXT("PieceID=%d actor stores mismatched PieceID=%d."),
+				RegisteredPieceID,
+				ActorEntry->Get()->PieceID
+			));
+		}
+
+		const TObjectPtr<UChessPieceDefinition>* DefinitionEntry = PieceDefinitionsByID.Find(RegisteredPieceID);
+
+		if (DefinitionEntry == nullptr || DefinitionEntry->Get() == nullptr)
+		{
+			ReportFailure(FString::Printf(
+				TEXT("PieceID=%d has no piece definition."),
+				RegisteredPieceID
+			));
+		}
+		else if (!DefinitionEntry->Get()->IsValidDefinition()
+			|| DefinitionEntry->Get()->PieceType != PieceState.PieceType)
+		{
+			ReportFailure(FString::Printf(
+				TEXT("PieceID=%d definition type does not match its runtime state."),
+				RegisteredPieceID
+			));
+		}
+	}
+
+	for (const TPair<int32, TObjectPtr<AChessPieceActor>>& ActorPair : PieceActorsByID)
+	{
+		if (!PieceStatesByID.Contains(ActorPair.Key) || !IsValid(ActorPair.Value.Get()))
+		{
+			ReportFailure(FString::Printf(
+				TEXT("Piece-actor registry contains an orphaned or invalid PieceID=%d."),
+				ActorPair.Key
+			));
+		}
+	}
+
+	for (const TPair<int32, TObjectPtr<UChessPieceDefinition>>& DefinitionPair : PieceDefinitionsByID)
+	{
+		if (!PieceStatesByID.Contains(DefinitionPair.Key) || DefinitionPair.Value == nullptr)
+		{
+			ReportFailure(FString::Printf(
+				TEXT("Piece-definition registry contains an orphaned or invalid PieceID=%d."),
+				DefinitionPair.Key
+			));
+		}
+	}
+
+	if (PieceStatesByID.Num() != OccupiedPieceIDs.Num()
+		|| PieceActorsByID.Num() != PieceStatesByID.Num()
+		|| PieceDefinitionsByID.Num() != PieceStatesByID.Num())
+	{
+		ReportFailure(FString::Printf(
+			TEXT("Registry counts disagree. Occupied=%d States=%d Actors=%d Definitions=%d."),
+			OccupiedPieceIDs.Num(),
+			PieceStatesByID.Num(),
+			PieceActorsByID.Num(),
+			PieceDefinitionsByID.Num()
+		));
+	}
+
+	if (!TileActors.IsEmpty() && TileActors.Num() != Tiles.Num())
+	{
+		ReportFailure(FString::Printf(
+			TEXT("Tile actor count mismatch. Tiles=%d TileActors=%d."),
+			Tiles.Num(),
+			TileActors.Num()
+		));
+	}
+
+	if (TileActors.Num() == Tiles.Num())
+	{
+		for (int32 TileIndex = 0; TileIndex < TileActors.Num(); ++TileIndex)
+		{
+			const ABoardTileActor* TileActor = TileActors[TileIndex].Get();
+
+			if (!IsValid(TileActor))
+			{
+				ReportFailure(FString::Printf(
+					TEXT("Tile actor index %d is invalid."),
+					TileIndex
+				));
+				continue;
+			}
+
+			if (TileActor->GetBoardCoordinate() != Tiles[TileIndex].Coordinate)
+			{
+				ReportFailure(FString::Printf(
+					TEXT("Tile actor index %d stores the wrong logical coordinate."),
+					TileIndex
+				));
+			}
+		}
+	}
+
+	return bIsValid;
 }
+
