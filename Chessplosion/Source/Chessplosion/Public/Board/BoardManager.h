@@ -135,7 +135,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Board|Debug")
 	bool RunApplyValidatedMoveSmokeTest();
 
-
 protected:
 	virtual void BeginPlay() override;
 
