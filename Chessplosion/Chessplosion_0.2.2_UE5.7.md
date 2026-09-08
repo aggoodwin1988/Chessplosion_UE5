@@ -626,12 +626,14 @@ Primary Role: Represents one visible board tile in the game world.
 - Danger/check indicators
 - Last-move indicators
 #### Coordinate Convention
-- `(0,0) = a1`, the bottom-left square from White's perspective
-- `X = 0...7` maps to files `a...h`
-- `Y = 0...7` maps to ranks `1...8`
-- White begins on ranks `1/2` and moves toward increasing `Y`
-- Black begins on ranks `8/7` and moves toward decreasing `Y`
-- White queen begins at `(3,0)` and White king begins at `(4,0)`
+- `(0,0) = h8`, the bottom-left square from Black's perspective
+- `X = 0...7` maps to files `h...a`
+- `Y = 0...7` maps to ranks `8...1`
+- Black begins at internal ranks `Y=0/1` and moves toward increasing `Y`.
+- White begins at internal ranks `Y=7/6` and moves toward decreasing `Y`.
+- Black King begins at `e8 = (3,0)`.
+- Black Queen begins at `d8 = (4,0)`.
+- Black takes the first turn by default.
 
 Gameplay coordinates must remain independent from:
 - Camera orientation
@@ -1011,10 +1013,10 @@ Purpose: Provide long-term player retention through rewards, customization, and 
 A player can complete a legal standard-chess match through the same production gameplay pipeline that later supports AI and Chessplosion combat.
 
 #### Architecture Checklist
-- [ ] `BP_ChessGameMode` inherits from project C++ `AChessGameMode`.
-- [ ] `BP_ChessPlayerController` inherits from project C++ `AChessPlayerController`.
-- [ ] Logical coordinates use canonical `a1 = (0,0)` independent of presentation orientation.
-- [ ] `ABoardManager` can build a compact `FChessPosition` snapshot with constant-time square occupancy lookup.
+- [x] `BP_ChessGameMode` inherits from project C++ `AChessGameMode`.
+- [x] `BP_ChessPlayerController` inherits from project C++ `AChessPlayerController`.
+- [x] Logical coordinates use canonical `h8 = (0,0)` independent of presentation orientation.
+- [x] `ABoardManager` can build a compact `FChessPosition` snapshot with constant-time square occupancy lookup.
 - [ ] A stateless rules engine generates and validates standard-chess moves from `FChessPosition`.
 - [ ] `FChessMove` represents move intent; results represent capture/combat outcomes.
 - [ ] `AChessGameMode` centrally owns active player, selection, cached legal moves, match state, and turn transitions.
