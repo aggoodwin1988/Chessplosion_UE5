@@ -122,6 +122,10 @@ private:
 
 	const FChessMove* FindCurrentMoveToCoordinate(const FBoardCoordinate& Coordinate) const;
 
+	void UpdateEnPassantTargetAfterMove(const FChessMove& AppliedMove);
+
+	void EvaluatePostMoveMatchState();
+
 	void SetMatchState(EMatchState NewMatchState);
 
 	void SwitchTurn();

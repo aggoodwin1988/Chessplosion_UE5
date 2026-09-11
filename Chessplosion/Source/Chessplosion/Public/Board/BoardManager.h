@@ -118,6 +118,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Board|Movement")
 	bool CommitStandardChessMove(const FChessMove& Move);
 
+	// Applies an already-approved pawn promotion or promotion attack.
+	// First implementation auto-resolves based on Move.PromotionPieceType.
+	UFUNCTION(BlueprintCallable, Category = "Board|Movement")
+	bool CommitPromotionMove(const FChessMove& Move);
+
+	UFUNCTION(BlueprintCallable, Category = "Board|Movement")
+	bool CommitEnPassantMove(const FChessMove& Move);
+
+	UFUNCTION(BlueprintCallable, Category = "Board|Movement")
+	bool CommitCastlingMove(const FChessMove& Move);
 
 	// ************
 	// VISUAL BOARD
@@ -257,6 +267,12 @@ private:
 	int32 GeneratePieceID();
 
 	bool SyncPieceActorToState(int32 PieceID);
+
+	// For replacement due to promotion,
+	// does not clear tile occupancy.
+	bool DestroyAndUnregisterPieceOnly(int32 PieceID);
+
+	static bool IsValidPromotionPieceType(EPieceType PieceType);
 
 	// *******************
 	// PIECE SETUP HELPERS

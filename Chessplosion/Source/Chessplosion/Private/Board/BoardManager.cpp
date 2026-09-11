@@ -911,19 +911,34 @@ bool ABoardManager::MovePieceByID(int32 PieceID, const FBoardCoordinate& TargetC
 */
 bool ABoardManager::ApplyValidatedMove(const FChessMove& Move)
 {
-	if (Move.MoveType == EChessMoveType::Move || Move.MoveType == EChessMoveType::Attack)
+	switch (Move.MoveType)
 	{
+	case EChessMoveType::Move:
+	case EChessMoveType::Attack:
 		return CommitStandardChessMove(Move);
+
+	case EChessMoveType::Promotion:
+	case EChessMoveType::PromotionAttack:
+		return CommitPromotionMove(Move);
+
+	case EChessMoveType::EnPassant:
+		return CommitEnPassantMove(Move);
+
+	case EChessMoveType::CastleKingSide:
+	case EChessMoveType::CastleQueenSide:
+		return CommitCastlingMove(Move);
+
+	case EChessMoveType::None:
+	default:
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: ApplyValidatedMove failed. MoveType=%d is unsupported."),
+			static_cast<int32>(Move.MoveType)
+		);
+
+		return false;
 	}
-
-	UE_LOG(
-		LogTemp,
-		Warning,
-		TEXT("BoardManager: ApplyValidatedMove failed. MoveType=%d is unsupported."),
-		static_cast<int32>(Move.MoveType)
-	);
-
-	return false;
 }
 
 /** Legacy convenience wrapper for empty - tile movement.
@@ -1064,6 +1079,455 @@ bool ABoardManager::CommitStandardChessMove(const FChessMove& Move)
 	}
 
 	ValidateBoardState();
+	return true;
+}
+
+bool ABoardManager::CommitPromotionMove(const FChessMove& Move)
+{
+	if (Move.MoveType != EChessMoveType::Promotion
+		&& Move.MoveType != EChessMoveType::PromotionAttack)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: CommitPromotionMove failed. MoveType=%d is not a promotion move."),
+			static_cast<int32>(Move.MoveType)
+		);
+		return false;
+	}
+
+	if (Move.MovingPieceID == INDEX_NONE
+		|| !IsInBounds(Move.From)
+		|| !IsInBounds(Move.To)
+		|| Move.From == Move.To
+		|| !IsValidPromotionPieceType(Move.PromotionPieceType))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitPromotionMove failed. Move identity or promotion type is invalid."));
+		return false;
+	}
+
+	UChessPieceDefinition* PromotionDefinition = GetDefinitionForPieceType(Move.PromotionPieceType);
+
+	if (PromotionDefinition == nullptr || !PromotionDefinition->IsValidDefinition())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: CommitPromotionMove failed. Missing or invalid promotion definition for PieceType=%d."),
+			static_cast<int32>(Move.PromotionPieceType)
+		);
+		return false;
+
+	}
+
+	FChessPieceState* MovingPieceState = PieceStatesByID.Find(Move.MovingPieceID);
+
+	if (MovingPieceState == nullptr
+		|| !MovingPieceState->bIsAlive
+		|| MovingPieceState->PieceType != EPieceType::Pawn
+		|| MovingPieceState->Coordinate != Move.From)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: CommitPromotionMove failed. Moving piece state is invalid for PieceID=%d."),
+			Move.MovingPieceID
+			);
+		return false;
+	}
+
+	FBoardTileData* SourceTile = GetMutableTile(Move.From);
+	FBoardTileData* TargetTile = GetMutableTile(Move.To);
+
+	if (SourceTile == nullptr
+		|| TargetTile == nullptr
+		|| !SourceTile->bIsOccupied
+		|| SourceTile->OccupyingPieceID != Move.MovingPieceID)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitPromotionMove failed. Source or target tile state invalid."));
+		return false;
+	}
+
+	const bool bIsPromotionAttack = Move.MoveType == EChessMoveType::PromotionAttack;
+	FChessPieceState* CapturedPieceState = nullptr;
+	AChessPieceActor* CapturedPieceActor = nullptr;
+
+	if (bIsPromotionAttack)
+	{
+		if (Move.TargetPieceID == INDEX_NONE
+			|| !TargetTile->bIsOccupied
+			|| TargetTile->OccupyingPieceID != Move.TargetPieceID)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitPromotionMove failed. Promotion attack target does not match tile target."));
+			return false;
+		}
+
+		CapturedPieceState = PieceStatesByID.Find(Move.TargetPieceID);
+
+		if (CapturedPieceState == nullptr
+			|| !CapturedPieceState->bIsAlive
+			|| CapturedPieceState->Coordinate != Move.To
+			|| CapturedPieceState->PlayerColor == MovingPieceState->PlayerColor
+			|| CapturedPieceState->PieceType == EPieceType::King)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitPromotionMove failed. Promotion attack target state invalid."));
+			return false;
+		}
+
+		CapturedPieceActor = GetPieceActor(Move.TargetPieceID);
+	}
+	else
+	{
+		if (TargetTile->bIsOccupied || Move.TargetPieceID != INDEX_NONE)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitPromotionMove failed. Promotion destination invalid."));
+			return false;
+		}
+	}
+
+	// All validation complete. Apply promotion transaction.
+	InternalSetOccupancy(Move.From, INDEX_NONE);
+
+	// Remove original promoted piece
+	if (bIsPromotionAttack)
+	{
+		if (IsValid(CapturedPieceActor)) CapturedPieceActor->Destroy();
+
+		if (CapturedPieceState != nullptr) CapturedPieceState->bIsAlive = false;
+
+		PieceStatesByID.Remove(Move.TargetPieceID);
+		PieceActorsByID.Remove(Move.TargetPieceID);
+		PieceDefinitionsByID.Remove(Move.TargetPieceID);
+	}
+
+	
+	InternalSetOccupancy(Move.To, Move.MovingPieceID);
+
+	// Initialize newly promoted piece
+	MovingPieceState->Coordinate = Move.To;
+	MovingPieceState->PieceType = Move.PromotionPieceType;
+	MovingPieceState->CurrentHealth = PromotionDefinition->GetClampedStartingHealth();
+	MovingPieceState->bHasMoved = true;
+
+	PieceDefinitionsByID.Add(Move.MovingPieceID, PromotionDefinition);
+
+	if (!SyncPieceActorToState(Move.MovingPieceID))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: CommitPromotionMove completed logically, but failed to sync PieceID=%d's visual actor."),
+			Move.MovingPieceID
+		);
+	}
+
+	ValidateBoardState();
+
+	UE_LOG(
+		LogTemp,
+		Display,
+		TEXT("BoardManager: Promotion committed. PieceID=%d promoted to PieceType=%d at X=%d Y=%d."),
+		Move.MovingPieceID,
+		static_cast<int32>(Move.PromotionPieceType),
+		Move.To.X,
+		Move.To.Y
+	);
+
+	return true;
+}
+
+bool ABoardManager::CommitEnPassantMove(const FChessMove& Move)
+{
+	if (Move.MoveType != EChessMoveType::EnPassant)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: CommitEnPassantMove failed. MoveType=%d is not EnPassant."),
+			static_cast<int32>(Move.MoveType)
+		);
+		return false;
+	}
+
+	if (Move.MovingPieceID == INDEX_NONE
+		|| Move.TargetPieceID == INDEX_NONE
+		|| !IsInBounds(Move.From)
+		|| !IsInBounds(Move.To)
+		|| Move.From == Move.To
+		|| Move.PromotionPieceType != EPieceType::None)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitEnPassant failed. Move identity invalid."));
+		return false;
+	}
+
+	FChessPieceState* MovingPieceState = PieceStatesByID.Find(Move.MovingPieceID);
+
+	if (MovingPieceState == nullptr
+		|| !MovingPieceState->bIsAlive
+		|| MovingPieceState->PieceType != EPieceType::Pawn
+		|| MovingPieceState->Coordinate != Move.From)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: CommitEnPassantMove failed. Moving pawn state is invalid for PieceID=%d."),
+			Move.MovingPieceID
+		);
+		return false;
+	}
+
+	const FBoardCoordinate CapturedPawnCoordinate(Move.To.X, Move.From.Y);
+
+	if (!IsInBounds(CapturedPawnCoordinate))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitEnPassant failed. Captured pawn coordinate invalid."));
+		return false;
+	}
+
+	FBoardTileData* SourceTile = GetMutableTile(Move.From);
+	FBoardTileData* TargetTile = GetMutableTile(Move.To);
+	FBoardTileData* CapturedPawnTile = GetMutableTile(CapturedPawnCoordinate);
+
+	if (SourceTile == nullptr
+		|| TargetTile == nullptr
+		|| CapturedPawnTile == nullptr
+		|| !SourceTile->bIsOccupied
+		|| SourceTile->OccupyingPieceID != Move.MovingPieceID
+		|| TargetTile->bIsOccupied
+		|| !CapturedPawnTile->bIsOccupied
+		|| CapturedPawnTile->OccupyingPieceID != Move.TargetPieceID)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitEnPassantMove failed. Source, target, or captured pawn tile state invalid."));
+		return false;
+	}
+
+	FChessPieceState* CapturedPawnState = PieceStatesByID.Find(Move.TargetPieceID);
+
+	if (CapturedPawnState == nullptr
+		|| !CapturedPawnState->bIsAlive
+		|| CapturedPawnState->PieceType != EPieceType::Pawn
+		|| CapturedPawnState->Coordinate != CapturedPawnCoordinate
+		|| CapturedPawnState->PlayerColor == MovingPieceState->PlayerColor)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitEnPassantMove failed. Captured pawn state invalid."));
+		return false;
+	}
+
+	AChessPieceActor* CapturedPawnActor = GetPieceActor(Move.TargetPieceID);
+
+	// All validation complete. Apply en passant transaction.
+
+	InternalSetOccupancy(Move.From, INDEX_NONE);
+	InternalSetOccupancy(CapturedPawnCoordinate, INDEX_NONE);
+	InternalSetOccupancy(Move.To, Move.MovingPieceID);
+
+	MovingPieceState->Coordinate = Move.To;
+	MovingPieceState->bHasMoved = true;
+
+	CapturedPawnState->bIsAlive = false;
+
+	if (IsValid(CapturedPawnActor)) CapturedPawnActor->Destroy();
+
+	PieceStatesByID.Remove(Move.TargetPieceID);
+	PieceActorsByID.Remove(Move.TargetPieceID);
+	PieceDefinitionsByID.Remove(Move.TargetPieceID);
+
+	if (!SyncPieceActorToState(Move.MovingPieceID))
+	{
+		UE_LOG(LogTemp,
+			Warning,
+			TEXT("BoardManager: CommitEnPassantMove completed logically, but failed to sync PieceID=%d's visual actor."),
+			Move.MovingPieceID
+			);
+	}
+
+	ValidateBoardState();
+
+	UE_LOG(
+		LogTemp,
+		Display,
+		TEXT("BoardManager: En Passant committed. PieceID=%d From=(%d,%d) To=(%d,%d) CapturedPieceID=%d."),
+		Move.MovingPieceID,
+		Move.From.X,
+		Move.From.Y,
+		Move.To.X,
+		Move.To.Y,
+		Move.TargetPieceID
+	);
+	
+	return true;
+}
+
+bool ABoardManager::CommitCastlingMove(const FChessMove& Move)
+{
+	if (Move.MoveType != EChessMoveType::CastleKingSide
+		&& Move.MoveType != EChessMoveType::CastleQueenSide)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: CommitCastlingMove failed. MoveType=%d is not a castling move."),
+			static_cast<int32>(Move.MoveType)
+		);
+		return false;
+	}
+
+	if (Move.MovingPieceID == INDEX_NONE
+		|| Move.TargetPieceID == INDEX_NONE
+		|| !IsInBounds(Move.From)
+		|| !IsInBounds(Move.To)
+		|| Move.PromotionPieceType != EPieceType::None)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitCastlingMove failed. Move identity invalid."));
+		return false;
+	}
+
+	FChessPieceState* KingState = PieceStatesByID.Find(Move.MovingPieceID);
+
+	if (KingState == nullptr
+		|| !KingState->bIsAlive
+		|| KingState->PieceType != EPieceType::King
+		|| KingState->bHasMoved
+		|| KingState->Coordinate != Move.From)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitCastlingMove failed. King state invalid."));
+		return false;
+	}
+
+	FChessPieceState* RookState = PieceStatesByID.Find(Move.TargetPieceID);
+
+	if (RookState == nullptr
+		|| !RookState->bIsAlive
+		|| RookState->PieceType != EPieceType::Rook
+		|| RookState->bHasMoved
+		|| RookState->PlayerColor != KingState->PlayerColor)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitCastlingMove failed. Rook state invalid."));
+		return false;
+	}
+
+	const int32 BackRankY = KingState->Coordinate.Y;
+
+	const bool bIsKingSide = Move.MoveType == EChessMoveType::CastleKingSide;
+
+	const FBoardCoordinate ExpectedKingFrom(3, BackRankY);
+	const FBoardCoordinate ExpectedKingTo(bIsKingSide ? 1 : 5, BackRankY);
+	const FBoardCoordinate ExpectedRookFrom(bIsKingSide ? 0 : 7, BackRankY);
+	const FBoardCoordinate ExpectedRookTo(bIsKingSide ? 2 : 4, BackRankY);
+
+	if (Move.From != ExpectedKingFrom
+		|| Move.To != ExpectedKingTo
+		|| RookState->Coordinate != ExpectedRookFrom)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: CommitCastlingMove failed. Castling coordiantes invalid. KingFrom=(%d,%d), KingTo=(%d,%d), RookFrom=(%d,%d)."),
+			Move.From.X,
+			Move.From.Y,
+			Move.To.X,
+			Move.To.Y,
+			RookState->Coordinate.X,
+			RookState->Coordinate.Y
+		);
+		return false;
+	}
+
+	FBoardTileData* KingSourceTile = GetMutableTile(ExpectedKingFrom);
+	FBoardTileData* KingTargetTile = GetMutableTile(ExpectedKingTo);
+	FBoardTileData* RookSourceTile = GetMutableTile(ExpectedRookFrom);
+	FBoardTileData* RookTargetTile = GetMutableTile(ExpectedRookTo);
+
+	if (KingSourceTile == nullptr
+		|| KingTargetTile == nullptr
+		|| RookSourceTile == nullptr
+		|| RookTargetTile == nullptr
+		|| !KingSourceTile->bIsOccupied
+		|| KingSourceTile->OccupyingPieceID != Move.MovingPieceID
+		|| !RookSourceTile->bIsOccupied
+		|| RookSourceTile->OccupyingPieceID != Move.TargetPieceID
+		|| KingTargetTile->bIsOccupied
+		|| RookTargetTile->bIsOccupied)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitCastlingMove failed. Tile occupancy invalid."));
+		return false;
+	}
+
+	const int32 MinBetweenX = FMath::Min(ExpectedKingFrom.X, ExpectedRookFrom.X) + 1;
+	const int32 MaxBetweenX = FMath::Max(ExpectedKingFrom.X, ExpectedRookFrom.X) - 1;
+
+	for (int32 X = MinBetweenX; X <= MaxBetweenX; ++X)
+	{
+		const FBoardCoordinate BetweenCoordinate(X, BackRankY);
+
+		if (BetweenCoordinate == ExpectedKingTo || BetweenCoordinate == ExpectedRookTo)
+		{
+			// These must already be empty, checked above.
+		}
+
+		const int32 OccupyingPieceID = GetOccupyingPieceID(BetweenCoordinate);
+
+		if (OccupyingPieceID != INDEX_NONE)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("BoardManager: CommitCastlingMove failed. PieceID=%d blocks castling path at X=%d Y=%d."),
+				OccupyingPieceID,
+				BetweenCoordinate.X,
+				BetweenCoordinate.Y
+			);
+			return false;
+		}
+	}
+
+	// All validation complete. Apply castling transaction.
+	InternalSetOccupancy(ExpectedKingFrom, INDEX_NONE);
+	InternalSetOccupancy(ExpectedRookFrom, INDEX_NONE);
+	InternalSetOccupancy(ExpectedKingTo, Move.MovingPieceID);
+	InternalSetOccupancy(ExpectedRookTo, Move.TargetPieceID);
+
+	KingState->Coordinate = ExpectedKingTo;
+	KingState->bHasMoved = true;
+
+	RookState->Coordinate = ExpectedRookTo;
+	RookState->bHasMoved = true;
+
+	if (!SyncPieceActorToState(Move.MovingPieceID))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: CommitCastlingMove completed logically, but failed to sync King PieceID=%d."),
+			Move.MovingPieceID
+		);
+	}
+
+	if (!SyncPieceActorToState(Move.TargetPieceID))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("BoardManager: CommitCastlingMove completed logically, but failed to sync Rook PieceID=%d."),
+			Move.TargetPieceID
+		);
+	}
+
+	ValidateBoardState();
+
+	UE_LOG(
+		LogTemp,
+		Display,
+		TEXT("BoardManager: Castling committed. KingID=%d RookID=%d KingTo=(%d,%d) RookTo=(%d,%d) MoveType=%d."),
+		Move.MovingPieceID,
+		Move.TargetPieceID,
+		ExpectedKingTo.X,
+		ExpectedKingTo.Y,
+		ExpectedRookTo.X,
+		ExpectedRookTo.Y,
+		static_cast<int32>(Move.MoveType)
+	);
+
 	return true;
 }
 
@@ -1539,6 +2003,35 @@ bool ABoardManager::SyncPieceActorToState(int32 PieceID)
 	PieceActor->SyncFromPieceState(*PieceState);
 
 	return true;
+}
+
+bool ABoardManager::DestroyAndUnregisterPieceOnly(int32 PieceID)
+{
+	if (PieceID == INDEX_NONE) return false;
+
+	FChessPieceState* PieceState = PieceStatesByID.Find(PieceID);
+
+	if (PieceState == nullptr) return false;
+
+	PieceState->bIsAlive = false;
+
+	AChessPieceActor* PieceActor = GetPieceActor(PieceID);
+
+	if (IsValid(PieceActor)) PieceActor->Destroy();
+
+	PieceStatesByID.Remove(PieceID);
+	PieceActorsByID.Remove(PieceID);
+	PieceDefinitionsByID.Remove(PieceID);
+
+	return true;
+}
+
+bool ABoardManager::IsValidPromotionPieceType(EPieceType PieceType)
+{
+	return PieceType == EPieceType::Queen
+		|| PieceType == EPieceType::Rook
+		|| PieceType == EPieceType::Bishop
+		|| PieceType == EPieceType::Knight;
 }
 
 UChessPieceDefinition* ABoardManager::GetDefinitionForPieceType(EPieceType PieceType) const
