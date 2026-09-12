@@ -18,6 +18,8 @@ AChessPlayerController::AChessPlayerController()
 	bEnableMouseOverEvents = true;
 
 	DefaultMouseCursor = EMouseCursor::Default;
+
+	AssignedPlayerColor = EPlayerColor::None;
 }
 
 void AChessPlayerController::BeginPlay()
@@ -35,6 +37,29 @@ void AChessPlayerController::BeginPlay()
 	SetInputMode(InputMode);
 
 	UE_LOG(LogTemp, Display, TEXT("ChessPlayerController: BeginPlay complete. Mouse cursor enabled."));
+}
+
+EPlayerColor AChessPlayerController::GetAssignedPlayerColor() const
+{
+	return AssignedPlayerColor;
+}
+
+bool AChessPlayerController::SetAssignedPlayerColor(EPlayerColor NewPlayerColor)
+{
+	if (NewPlayerColor != EPlayerColor::White && NewPlayerColor != EPlayerColor::Black)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("ChessPlayerController: Rejected invalid assigned player color=%d."),
+			static_cast<int32>(NewPlayerColor)
+		);
+
+		return false;
+	}
+
+	AssignedPlayerColor = NewPlayerColor;
+	return true;
 }
 
 void AChessPlayerController::SetupInputComponent()

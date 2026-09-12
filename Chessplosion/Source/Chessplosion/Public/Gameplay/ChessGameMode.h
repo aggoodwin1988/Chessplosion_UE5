@@ -39,6 +39,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Chess|Match")
 	bool StartNewMatch();
 
+	UFUNCTION(BlueprintCallable, Category = "Chess|Match")
+	bool RestartMatch();
+
 	UFUNCTION(BlueprintPure, Category = "Chess|Match")
 	EPlayerColor GetActivePlayerColor() const;
 
@@ -89,10 +92,6 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Match")
 	EMatchState CurrentMatchState = EMatchState::Booting;
 
-	// Chess-Plosion project convention: White starts by default.
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Chess|Match")
-	EPlayerColor StartingPlayerColor = EPlayerColor::White;
-
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Match")
 	EPlayerColor ActivePlayerColor = EPlayerColor::None;
 
@@ -105,7 +104,7 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Rules")
 	TArray<FChessMove> CurrentAvailableMoves;
 
-	// Special moves are not yet implemented. INDEX_NONE/INDEX_NONE means unset.
+	// INDEX_NONE/INDEX_NONE means no en-passant target is available.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Moves")
 	FBoardCoordinate EnPassantTarget = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
 
@@ -117,6 +116,8 @@ private:
 	// **********************
 
 	bool CacheBoardManager();
+
+	bool AssignPlayerColorsForCurrentMatch();
 
 	bool GenerateMovesForPieceID(int32 PieceID, TArray<FChessMove>& OutMoves) const;
 

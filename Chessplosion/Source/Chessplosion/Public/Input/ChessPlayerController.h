@@ -23,6 +23,14 @@ class CHESSPLOSION_API AChessPlayerController : public APlayerController
 public:
 	AChessPlayerController();
 
+	UFUNCTION(BlueprintPure, Category = "Chess|Player")
+	EPlayerColor GetAssignedPlayerColor() const;
+
+	// Called by match setup. Kept as C++-only setter so normal
+	// player input and Blueprint representation cannot assign ownership
+	// for development purposes.
+	bool SetAssignedPlayerColor(EPlayerColor NewPlayerColor);
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -34,6 +42,12 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Chess|Debug")
 	bool bLogClickDebug = true;
+
+	// The color assigned to this local human player for the current match.
+	// Currently presentation context and does not restrict dev control
+	// of either side.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Player")
+	EPlayerColor AssignedPlayerColor = EPlayerColor::None;
 
 private:
 
@@ -47,5 +61,5 @@ private:
 	) const;
 
 	AChessGameMode* GetChessGameMode() const;
-	
+
 };

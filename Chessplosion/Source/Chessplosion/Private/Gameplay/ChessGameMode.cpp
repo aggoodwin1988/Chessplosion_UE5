@@ -3,6 +3,7 @@
 
 #include "Gameplay/ChessGameMode.h"
 #include "Board/BoardManager.h"
+#include "Input/ChessPlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Rules/ChessRulesEngine.h"
 
@@ -13,7 +14,6 @@
 AChessGameMode::AChessGameMode()
 {
 	CurrentMatchState = EMatchState::Booting;
-	StartingPlayerColor = EPlayerColor::White;
 	ActivePlayerColor = EPlayerColor::None;
 	SelectedPieceID = INDEX_NONE;
 	SelectedPieceCoordinate = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
@@ -42,7 +42,7 @@ bool AChessGameMode::StartNewMatch()
 		return false;
 	}
 
-	// BoardManager currently handles InitializeBoard(), SpawnVisualBoard(),
+	// NOTE: BoardManager currently handles InitializeBoard(), SpawnVisualBoard(),
 	// and optional InitializeStandardStartingPieces() in its own BeginPlay().
 	// For now, GameMode validates that a standard board exists by asking for an audit.
 	if (!BoardManager->RunBoardStateAudit())
@@ -52,7 +52,18 @@ bool AChessGameMode::StartNewMatch()
 		return false;
 	}
 
-	ActivePlayerColor = StartingPlayerColor;
+	// NOTE: Player assignment and opening turn are separate.
+	// Assignment may be White or Black, but White always opens the match.
+	if (!AssignPlayerColorsForCurrentMatch())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("ChessGameMode: Match will continue w/o local player-color assignment.")
+		);
+	}
+
+	ActivePlayerColor = EPlayerColor::White;
 	EnPassantTarget = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
 	ClearSelection();
 
@@ -62,6 +73,83 @@ bool AChessGameMode::StartNewMatch()
 		LogTemp,
 		Display,
 		TEXT("ChessGameMode: New match started. ActivePlayer=%d."),
+		static_cast<int32>(ActivePlayerColor)
+	);
+
+	return true;
+}
+
+bool AChessGameMode::RestartMatch()
+{
+	UE_LOG(
+		LogTemp,
+		Display,
+		TEXT("ChessGameMode: Restart requested.")
+	);
+
+	// Enter Setup first so ClearSelection() does not transition the
+	// match back to WaitingForInput while the board is being reset.
+	SetMatchState(EMatchState::Setup);
+
+	if (!CacheBoardManager())
+	{
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("ChessGameMode: RestartMatch failed. BoardManager unavailable.")
+		);
+
+		ClearSelection();
+		ActivePlayerColor = EPlayerColor::None;
+		EnPassantTarget = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
+
+		SetMatchState(EMatchState::GameOver);
+		return false;
+	}
+
+	// Invalidate all references to the old match before its pieces
+	// an PieceIDs are destroyed.
+	ClearSelection();
+	ActivePlayerColor = EPlayerColor::None;
+	EnPassantTarget = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
+
+	// This clears old pieces, occupancy, registries, and PieceIDs,
+	// then creates the standard 32-piece starting position.
+	// It preserves the existing logical and visual tile actors.
+	if (!BoardManager->InitializeStandardStartingPieces())
+	{
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("ChessGameMode: RestartMatch failed. Could not restore the standard starting position.")
+		);
+
+		SetMatchState(EMatchState::GameOver);
+		return false;
+	}
+
+	// Reuse verified startup path to:
+	// - audit restored board,
+	// - assign player colors,
+	// - set White as the opening side,
+	// - clear en-passant and selection state,
+	// - return to WaitingForInput.
+	if (!StartNewMatch())
+	{
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("ChessGameMode: RestartMatch failed during match initialization.")
+		);
+
+		return false;
+
+	}
+
+	UE_LOG(
+		LogTemp,
+		Display,
+		TEXT("ChessGameMode: Match restarted successfuly. ActivePlayer=%d."),
 		static_cast<int32>(ActivePlayerColor)
 	);
 
@@ -352,6 +440,40 @@ bool AChessGameMode::CacheBoardManager()
 		UE_LOG(LogTemp, Error, TEXT("ChessGameMode: Could not find ABoardManager in the level."));
 		return false;
 	}
+
+	return true;
+}
+
+bool AChessGameMode::AssignPlayerColorsForCurrentMatch()
+{
+	AChessPlayerController* ChessPlayerController = Cast<AChessPlayerController>(UGameplayStatics::GetPlayerController(this, 0));
+	
+	if (!IsValid(ChessPlayerController))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("ChessGameMode: Could not assign player colors. ChessPlayerController unavailable.")
+		);
+
+		return false;
+	}
+
+	// NOTE: The current prototype has one local human controller.
+	// Its opponent is implicitly assigned the opposite color.
+	const EPlayerColor AssignedPlayerColor = FMath::RandBool() ? EPlayerColor::White : EPlayerColor::Black;
+
+	if (!ChessPlayerController->SetAssignedPlayerColor(AssignedPlayerColor)) return false;
+
+	const EPlayerColor OpponentPlayerColor = GetOppositePlayerColor(AssignedPlayerColor);
+
+	UE_LOG(
+		LogTemp,
+		Display,
+		TEXT("ChessGameMode: Player colors assigned. LocalPlayer=%s Opponent=%s."),
+		AssignedPlayerColor == EPlayerColor::White ? TEXT("White") : TEXT("Black"),
+		OpponentPlayerColor == EPlayerColor::White ? TEXT("White") : TEXT("Black")
+	);
 
 	return true;
 }
