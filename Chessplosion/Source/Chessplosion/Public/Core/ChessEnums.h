@@ -40,6 +40,16 @@ enum class EMatchState : uint8
 };
 
 UENUM(BlueprintType)
+enum class EMatchEndReason : uint8
+{
+	None			UMETA(DisplayName = "None"),
+	Checkmate		UMETA(DisplayName = "Checkmake"),
+	Stalemate		UMETA(DisplayName = "Stalemate"),
+	Resignation		UMETA(DisplayName = "Resignation"),
+	InternalError	UMETA(DisplayName = "Internal Error")
+};
+
+UENUM(BlueprintType)
 enum class EChessMoveType : uint8
 {
 	None UMETA(DisplayName = "None"),
