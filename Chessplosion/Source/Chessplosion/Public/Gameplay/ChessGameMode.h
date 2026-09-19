@@ -42,6 +42,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Chess|Match")
 	bool RestartMatch();
 
+	UFUNCTION(BlueprintCallable, Category = "Chess|Match")
+	bool Resign(EPlayerColor ResigningPlayerColor);
+
+	UFUNCTION(BlueprintCallable, Category = "Chess|Match")
+	FChessMatchResult GetCurrentMatchResult() const;
+
 	UFUNCTION(BlueprintPure, Category = "Chess|Match")
 	EPlayerColor GetActivePlayerColor() const;
 
@@ -95,6 +101,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Match")
 	EPlayerColor ActivePlayerColor = EPlayerColor::None;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Match")
+	FChessMatchResult CurrentMatchResult;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Selection")
 	int32 SelectedPieceID = INDEX_NONE;
 
@@ -128,6 +137,8 @@ private:
 	void EvaluatePostMoveMatchState();
 
 	void SetMatchState(EMatchState NewMatchState);
+
+	void CompleteMatch(EMatchEndReason EndReason, EPlayerColor WinningPlayerColor, EPlayerColor LosingPlayerColor);
 
 	void SwitchTurn();
 

@@ -62,6 +62,35 @@ bool AChessPlayerController::SetAssignedPlayerColor(EPlayerColor NewPlayerColor)
 	return true;
 }
 
+bool AChessPlayerController::RequestResignation()
+{
+	if (AssignedPlayerColor != EPlayerColor::White && AssignedPlayerColor != EPlayerColor::Black)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("ChessPlayerController: RequestResignation failed. No valid player color assigned.")
+		);
+
+		return false;
+	}
+
+	AChessGameMode* ChessGameMode = GetChessGameMode();
+
+	if (!IsValid(ChessGameMode))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("ChessPlayerController: RequestResignation failed. ChessGameMode unavailable.")
+		);
+
+		return false;
+	}
+
+	return ChessGameMode->Resign(AssignedPlayerColor);
+}
+
 void AChessPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();

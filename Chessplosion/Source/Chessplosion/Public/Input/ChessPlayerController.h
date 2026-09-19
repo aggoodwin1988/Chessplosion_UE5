@@ -31,6 +31,9 @@ public:
 	// for development purposes.
 	bool SetAssignedPlayerColor(EPlayerColor NewPlayerColor);
 
+	UFUNCTION(BlueprintCallable, Category = "Chess|Match")
+	bool RequestResignation();
+
 protected:
 
 	virtual void BeginPlay() override;
