@@ -7,7 +7,9 @@
 #include "Board/BoardTypes.h"
 #include "ChessGameMode.generated.h"
 
+// Forward Declarations
 class ABoardManager;
+class ABoardTileActor;
 
 /**
  * Owns match flow, turn sequencing, selected-piece state, and high-level
@@ -60,6 +62,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Chess|Selection")
 	bool HasSelectedPiece() const;
 
+	UFUNCTION(BlueprintPure, Category = "Chess|Selection")
+	FBoardCoordinate GetSelectedPieceCoordinate() const;
+
+	UFUNCTION(BlueprintPure, Category = "Chess|Selection")
+	ABoardTileActor* GetBoardTileActorAtCoordinate(const FBoardCoordinate& Coordinate) const;
+
 	UFUNCTION(BlueprintCallable, Category = "Chess|Selection")
 	void ClearSelection();
 
@@ -81,6 +89,15 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Chess|Rules")
 	bool IsCoordinateInCurrentMoves(const FBoardCoordinate& Coordinate) const;
+
+	// NOTE: Provides presentation data w/o giving controller direct access to BoardManager
+	UFUNCTION(BlueprintPure, Category = "Chess|Board")
+	bool TryGetPieceStateAtCoordinate(const FBoardCoordinate& Coordinate, FChessPieceState& OutPieceState) const;
+
+	// NOTE: Read-only temp position calculating legal attacks,
+	// never modifies GameMode, BoardManager, selection or turn state.
+	UFUNCTION(BlueprintPure, Category = "Chess|Inspection")
+	bool GetInspectionAttackMoves(const FBoardCoordinate& Coordinate, TArray<FChessMove>& OutAttackMoves) const;
 
 protected:
 

@@ -5,6 +5,7 @@
 #include "Board/BoardManager.h"
 #include "Input/ChessPlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Board/BoardTileActor.h"
 #include "Rules/ChessRulesEngine.h"
 
 // ***********************
@@ -205,7 +206,7 @@ bool AChessGameMode::Resign(EPlayerColor ResigningPlayerColor)
 		static_cast<int32>(ResigningPlayerColor),
 		static_cast<int32>(WinningPlayerColor)
 	);
-	
+
 	return true;
 }
 
@@ -232,6 +233,18 @@ int32 AChessGameMode::GetSelectedPieceID() const
 bool AChessGameMode::HasSelectedPiece() const
 {
 	return SelectedPieceID != INDEX_NONE;
+}
+
+FBoardCoordinate AChessGameMode::GetSelectedPieceCoordinate() const
+{
+	return SelectedPieceCoordinate;
+}
+
+ABoardTileActor* AChessGameMode::GetBoardTileActorAtCoordinate(const FBoardCoordinate& Coordinate) const
+{
+	if (!IsValid(BoardManager) || !Coordinate.IsValidBoardCoordinate()) return nullptr;
+
+	return BoardManager->GetTileActorAtCoordinate(Coordinate);
 }
 
 void AChessGameMode::ClearSelection()
@@ -475,6 +488,53 @@ bool AChessGameMode::IsCoordinateInCurrentMoves(const FBoardCoordinate& Coordina
 	return FindCurrentMoveToCoordinate(Coordinate) != nullptr;
 }
 
+bool AChessGameMode::TryGetPieceStateAtCoordinate(const FBoardCoordinate& Coordinate, FChessPieceState& OutPieceState) const
+{
+	OutPieceState = FChessPieceState();
+
+	if (!IsValid(BoardManager) || !Coordinate.IsValidBoardCoordinate()) return false;
+
+	return BoardManager->GetPieceStateAtCoordinate(Coordinate, OutPieceState);
+}
+
+bool AChessGameMode::GetInspectionAttackMoves(const FBoardCoordinate& Coordinate, TArray<FChessMove>& OutAttackMoves) const
+{
+	OutAttackMoves.Empty();
+
+	if (!IsValid(BoardManager) || !Coordinate.IsValidBoardCoordinate()) return false;
+
+	FChessPieceState InspectedPieceState;
+
+	if (!BoardManager->GetPieceStateAtCoordinate(Coordinate, InspectedPieceState)) return false;
+
+	FChessPosition InspectionPosition;
+
+	// Inspection evaluates the selected piece as though its color
+	// were active, w/o changing the real match turn.
+	// En passant is intentionally excluded from this local preview.
+	const bool bBuiltPosition = BoardManager->BuildPositionSnapshot(
+		InspectedPieceState.PlayerColor,
+		FBoardCoordinate(INDEX_NONE, INDEX_NONE),
+		InspectionPosition
+	);
+
+	if (!bBuiltPosition) return false;
+
+	TArray<FChessMove> LegalMoves;
+
+	if (!FChessRulesEngine::GenerateLegalMovesForPiece(
+		InspectionPosition,
+		InspectedPieceState.PieceID,
+		LegalMoves)) return false;
+
+	for (const FChessMove& Move : LegalMoves)
+	{
+		if (Move.IsAttack()) OutAttackMoves.Add(Move);
+	}
+
+	return true;
+}
+
 // **********************
 // MATCH INTERNAL HELPERS
 // **********************
@@ -505,7 +565,7 @@ bool AChessGameMode::CacheBoardManager()
 bool AChessGameMode::AssignPlayerColorsForCurrentMatch()
 {
 	AChessPlayerController* ChessPlayerController = Cast<AChessPlayerController>(UGameplayStatics::GetPlayerController(this, 0));
-	
+
 	if (!IsValid(ChessPlayerController))
 	{
 		UE_LOG(

@@ -13,6 +13,8 @@
 
 AChessPlayerController::AChessPlayerController()
 {
+	PrimaryActorTick.bCanEverTick = true;
+
 	bShowMouseCursor = true;
 	bEnableClickEvents = true;
 	bEnableMouseOverEvents = true;
@@ -37,6 +39,14 @@ void AChessPlayerController::BeginPlay()
 	SetInputMode(InputMode);
 
 	UE_LOG(LogTemp, Display, TEXT("ChessPlayerController: BeginPlay complete. Mouse cursor enabled."));
+}
+
+void AChessPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+
+	UpdatePersistentHighlights();
+	UpdateHoveredTileHighlight();
 }
 
 EPlayerColor AChessPlayerController::GetAssignedPlayerColor() const
@@ -113,6 +123,288 @@ void AChessPlayerController::SetupInputComponent()
 // INPUT HANDLERS
 // **************
 
+void AChessPlayerController::UpdateHoveredTileHighlight()
+{
+	AChessGameMode* ChessGameMode = GetChessGameMode();
+
+	const bool bCanDisplayHover =
+		IsValid(ChessGameMode)
+		&& ChessGameMode->GetCurrentMatchState() != EMatchState::Booting
+		&& ChessGameMode->GetCurrentMatchState() != EMatchState::Setup
+		&& ChessGameMode->GetCurrentMatchState() != EMatchState::GameOver;
+
+	if (!bCanDisplayHover)
+	{
+		if (HoveredTileActor.IsValid())
+		{
+			HoveredTileActor->ClearHoverHighlight();
+		}
+
+		HoveredTileActor.Reset();
+		return;
+	}
+
+	ABoardTileActor* NewHoveredTile = nullptr;
+
+	TryGetBoardTileUnderCursor(NewHoveredTile, false);
+
+	if (HoveredTileActor.Get() != NewHoveredTile)
+	{
+		if (HoveredTileActor.IsValid()) HoveredTileActor->ClearHoverHighlight();
+
+		HoveredTileActor = NewHoveredTile;
+	}
+
+	if (!IsValid(NewHoveredTile)) return;
+
+	EBoardHighlightType HighlightType = EBoardHighlightType::TileHover;
+
+	FChessPieceState HoveredPieceState;
+
+	const bool bHoveredOccupiedTile = ChessGameMode->TryGetPieceStateAtCoordinate(
+		NewHoveredTile->GetBoardCoordinate(),
+		HoveredPieceState
+	);
+
+	const bool bHasPlayerPerspective =
+		AssignedPlayerColor == EPlayerColor::White
+		|| AssignedPlayerColor == EPlayerColor::Black;
+
+	if (bHoveredOccupiedTile && bHasPlayerPerspective)
+	{
+		HighlightType = HoveredPieceState.PlayerColor == AssignedPlayerColor
+			? EBoardHighlightType::FriendlyHover : EBoardHighlightType::OpponentHover;
+	}
+
+	NewHoveredTile->SetHoverHighlight(HighlightType);
+}
+
+bool AChessPlayerController::TryGetBoardTileUnderCursor(ABoardTileActor*& OutTileActor, bool bShouldLog) const
+{
+	OutTileActor = nullptr;
+
+	FHitResult HitResult;
+
+	const bool bHit = GetHitResultUnderCursor(BoardClickTraceChannel, false, HitResult);
+
+	if (!bHit)
+	{
+		if (bShouldLog && bLogClickDebug)
+		{
+			UE_LOG(
+				LogTemp,
+				Display,
+				TEXT("ChessPlayerController: Cursor trace found no hit.")
+			);
+		}
+
+		return false;
+	}
+
+	AActor* HitActor = HitResult.GetActor();
+
+	if (!IsValid(HitActor))
+	{
+		if (bShouldLog && bLogClickDebug)
+		{
+			UE_LOG(
+				LogTemp,
+				Display,
+				TEXT("ChessPlayerController: Cursor trace hit no valid actor.")
+			);
+		}
+
+		return false;
+	}
+
+	if (bShouldLog && bLogClickDebug)
+	{
+		UE_LOG(
+			LogTemp,
+			Display,
+			TEXT("ChessPlayerController: Cursor trace hit actor: %s."),
+			*HitActor->GetName()
+		);
+	}
+
+	OutTileActor = Cast<ABoardTileActor>(HitActor);
+
+	if (!IsValid(OutTileActor))
+	{
+		if (bShouldLog && bLogClickDebug)
+		{
+			UE_LOG(
+				LogTemp,
+				Display,
+				TEXT("ChessPlayerController: Hit actor is not a board tile. Actor=%s Class=%s."),
+				*HitActor->GetName(),
+				*HitActor->GetClass()->GetName()
+			);
+		}
+
+		OutTileActor = nullptr;
+		return false;
+	}
+
+	return true;
+}
+
+void AChessPlayerController::UpdatePersistentHighlights()
+{
+	AChessGameMode* ChessGameMode = GetChessGameMode();
+
+	if (!IsValid(ChessGameMode))
+	{
+		ClearOpponentInspection();
+		ClearPersistentHighlights();
+		return;
+	}
+
+	const EMatchState MatchState = ChessGameMode->GetCurrentMatchState();
+
+	if (MatchState == EMatchState::Booting
+		|| MatchState == EMatchState::Setup
+		|| MatchState == EMatchState::GameOver)
+	{
+		ClearOpponentInspection();
+		ClearPersistentHighlights();
+		return;
+	}
+
+	// NOTE: Inspection highlights were deliberately composed with any
+	// authoritative selection highlights. Preserve that display until
+	// another click changes or clears the inspection.
+	if (InspectedOpponentPieceID != INDEX_NONE) return;
+
+	const bool bShouldDisplaySelection =
+		ChessGameMode->GetCurrentMatchState() == EMatchState::PieceSelected
+		&& ChessGameMode->HasSelectedPiece();
+
+	if (!bShouldDisplaySelection)
+	{
+		if (!PersistentHighlightedTiles.IsEmpty() || HighlightedSelectedPieceID != INDEX_NONE) ClearPersistentHighlights();
+		return;
+	}
+
+	const int32 CurrentSelectedPieceID = ChessGameMode->GetSelectedPieceID();
+
+	const bool bSelectionChanged = CurrentSelectedPieceID != HighlightedSelectedPieceID;
+
+	const bool bPerspectiveChanged = AssignedPlayerColor != HighlightedPerspectiveColor;
+
+	if (bSelectionChanged || bPerspectiveChanged) RefreshPersistentHighlights();
+}
+
+void AChessPlayerController::RefreshPersistentHighlights()
+{
+	ClearPersistentHighlights();
+
+	AChessGameMode* ChessGameMode = GetChessGameMode();
+
+	if (!IsValid(ChessGameMode)
+		|| !ChessGameMode->HasSelectedPiece()
+		|| ChessGameMode->GetCurrentMatchState() != EMatchState::PieceSelected) return;
+
+	const bool bHasValidPerspective =
+		AssignedPlayerColor == EPlayerColor::White
+		|| AssignedPlayerColor == EPlayerColor::Black;
+
+	if (!bHasValidPerspective) return;
+
+	const FBoardCoordinate SelectedCoordinate = ChessGameMode->GetSelectedPieceCoordinate();
+
+	FChessPieceState SelectedPieceState;
+
+	if (!ChessGameMode->TryGetPieceStateAtCoordinate(SelectedCoordinate, SelectedPieceState)) return;
+
+	ABoardTileActor* SelectedTile = ChessGameMode->GetBoardTileActorAtCoordinate(SelectedCoordinate);
+
+	if (!IsValid(SelectedTile)) return;
+
+	const EBoardHighlightType SelectedHighlightType =
+		SelectedPieceState.PlayerColor == AssignedPlayerColor ? EBoardHighlightType::SelectedFriendly : EBoardHighlightType::SelectedOpponent;
+
+	SelectedTile->SetPersistentHighlight(SelectedHighlightType);
+
+	TrackPersistentHighlightedTile(SelectedTile);
+
+	const TArray<FChessMove>& AvailableMoves = ChessGameMode->GetCurrentAvailableMoves();
+
+	for (const FChessMove& Move : AvailableMoves)
+	{
+		ABoardTileActor* DestinationTile = ChessGameMode->GetBoardTileActorAtCoordinate(Move.To);
+
+		if (!IsValid(DestinationTile)) continue;
+
+		const EBoardHighlightType MoveHighlightType =
+			Move.IsAttack() ? EBoardHighlightType::AttackTarget : EBoardHighlightType::LegalMove;
+
+		DestinationTile->SetPersistentHighlight(MoveHighlightType);
+
+		TrackPersistentHighlightedTile(DestinationTile);
+	}
+
+	HighlightedSelectedPieceID = ChessGameMode->GetSelectedPieceID();
+
+	HighlightedPerspectiveColor = AssignedPlayerColor;
+}
+
+void AChessPlayerController::ClearPersistentHighlights()
+{
+	for (const TWeakObjectPtr<ABoardTileActor>& TileReference : PersistentHighlightedTiles)
+	{
+		if (TileReference.IsValid()) TileReference->ClearPersistentHighlight();
+	}
+
+	PersistentHighlightedTiles.Empty();
+
+	HighlightedSelectedPieceID = INDEX_NONE;
+	HighlightedPerspectiveColor = EPlayerColor::None;
+}
+
+void AChessPlayerController::TrackPersistentHighlightedTile(ABoardTileActor* TileActor)
+{
+	if (!IsValid(TileActor)) return;
+
+	const bool bAlreadyTracked =
+		PersistentHighlightedTiles.ContainsByPredicate(
+			[TileActor](
+				const TWeakObjectPtr<ABoardTileActor>&
+				ExistingReference)
+			{
+				return ExistingReference.Get() == TileActor;
+			}
+		);
+
+	if (!bAlreadyTracked) PersistentHighlightedTiles.Emplace(TileActor);
+}
+
+bool AChessPlayerController::TryHandleOpponentInspection(const FBoardCoordinate& Coordinate, AChessGameMode* ChessGameMode)
+{
+	if (!IsValid(ChessGameMode)) return false;
+
+	FChessPieceState ClickedPieceState;
+
+	if (!ChessGameMode->TryGetPieceStateAtCoordinate(Coordinate, ClickedPieceState)) return false;
+
+	// NOTE: A legal destination must remain a normal move or capture request.
+	if (ChesGameMode->HasSelectedPiece() && ChessGameMode->IsCoordinateInCurrentMoves(Coordinate)) return false;
+
+	// Preserve the current development workflow in which the same mouse
+	// controls both sides. Active-player pieces use normal selection.
+
+	
+	return false;
+}
+
+void AChessPlayerController::ApplyOpponentInspectionHighlights(AChessGameMode* ChessGameMode)
+{
+}
+
+void AChessPlayerController::ClearOpponentInspection()
+{
+}
+
 void AChessPlayerController::HandlePrimaryClick()
 {
 	FBoardCoordinate ClickedCoordinate;
@@ -154,72 +446,9 @@ bool AChessPlayerController::TryGetClickedBoardCoordinate(FBoardCoordinate& OutC
 {
 	OutCoordinate = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
 
-	FHitResult HitResult;
+	ABoardTileActor* HitTileActor = nullptr;
 
-	const bool bHit = GetHitResultUnderCursor(
-		BoardClickTraceChannel,
-		false,
-		HitResult
-	);
-
-	if (!bHit)
-	{
-		if (bLogClickDebug)
-		{
-			UE_LOG(LogTemp, Display, TEXT("ChessPlayerController: Cursor trace found no hit."));
-		}
-
-		return false;
-	}
-
-	AActor* HitActor = HitResult.GetActor();
-
-	if (!IsValid(HitActor))
-	{
-		if (bLogClickDebug)
-		{
-			UE_LOG(LogTemp, Display, TEXT("ChessPlayerController: Cursor trace hit no valid actor."));
-		}
-
-		return false;
-	}
-
-	if (bLogClickDebug)
-	{
-		UE_LOG(
-			LogTemp,
-			Display,
-			TEXT("ChessPlayerController: Cursor trace hit actor: %s."),
-			*HitActor->GetName()
-		);
-	}
-
-	return TryGetBoardCoordinateFromHitActor(HitActor, OutCoordinate);
-}
-
-bool AChessPlayerController::TryGetBoardCoordinateFromHitActor(AActor* HitActor, FBoardCoordinate& OutCoordinate) const
-{
-	OutCoordinate = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
-
-	if (!IsValid(HitActor)) return false;
-
-	const ABoardTileActor* HitTileActor = Cast<ABoardTileActor>(HitActor);
-
-	if (HitTileActor == nullptr)
-	{
-		if (bLogClickDebug)
-		{
-			UE_LOG(
-				LogTemp,
-				Display,
-				TEXT("ChessPlayerController: Hit actor is not a board tile. Actor=%s Class=%s."),
-				*HitActor->GetName(),
-				*HitActor->GetClass()->GetName()
-				);
-		}
-
-		return false;
-	}
+	if (!TryGetBoardTileUnderCursor(HitTileActor, true)) return false;
 
 	OutCoordinate = HitTileActor->GetBoardCoordinate();
 
