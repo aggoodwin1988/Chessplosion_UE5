@@ -69,6 +69,10 @@ bool AChessPlayerController::SetAssignedPlayerColor(EPlayerColor NewPlayerColor)
 	}
 
 	AssignedPlayerColor = NewPlayerColor;
+
+	ClearOpponentInspection();
+	ClearPersistentHighlights();
+
 	return true;
 }
 
@@ -98,7 +102,15 @@ bool AChessPlayerController::RequestResignation()
 		return false;
 	}
 
-	return ChessGameMode->Resign(AssignedPlayerColor);
+	const bool bResignationAccepted = ChessGameMode->Resign(AssignedPlayerColor);
+
+	if (bResignationAccepted)
+	{
+		ClearOpponentInspection();
+		ClearPersistentHighlights();
+	}
+
+	return bResignationAccepted;
 }
 
 void AChessPlayerController::SetupInputComponent()
@@ -388,21 +400,108 @@ bool AChessPlayerController::TryHandleOpponentInspection(const FBoardCoordinate&
 	if (!ChessGameMode->TryGetPieceStateAtCoordinate(Coordinate, ClickedPieceState)) return false;
 
 	// NOTE: A legal destination must remain a normal move or capture request.
-	if (ChesGameMode->HasSelectedPiece() && ChessGameMode->IsCoordinateInCurrentMoves(Coordinate)) return false;
+	if (ChessGameMode->HasSelectedPiece() && ChessGameMode->IsCoordinateInCurrentMoves(Coordinate)) return false;
 
 	// Preserve the current development workflow in which the same mouse
 	// controls both sides. Active-player pieces use normal selection.
+	if (ClickedPieceState.PlayerColor == ChessGameMode->GetActivePlayerColor()) return false;
 
-	
-	return false;
+	// Only pieces hostile to the assigned local perspective are inspected.
+	if (ClickedPieceState.PlayerColor == AssignedPlayerColor || ClickedPieceState.PlayerColor == EPlayerColor::None) return false;
+
+	// Clicking the inspected piece again toggles inspection off.
+	if (ClickedPieceState.PieceID == InspectedOpponentPieceID)
+	{
+		ClearOpponentInspection();
+		RefreshPersistentHighlights();
+
+		UE_LOG(
+			LogTemp,
+			Display,
+			TEXT("ChessPlayerController: Opponent inspection cleared.")
+		);
+
+		return true;
+	}
+
+	InspectedOpponentPieceID = ClickedPieceState.PieceID;
+	InspectedOpponentCoordinate = Coordinate;
+
+	// Rebuild ordinary selection highlights first, then apply inspection
+	// highlights over them w/o changing GameMode selection.
+	RefreshPersistentHighlights();
+	ApplyOpponentInspectionHighlights(ChessGameMode);
+
+	return true;
 }
 
 void AChessPlayerController::ApplyOpponentInspectionHighlights(AChessGameMode* ChessGameMode)
 {
+	if (!IsValid(ChessGameMode) || InspectedOpponentPieceID == INDEX_NONE || !InspectedOpponentCoordinate.IsValidBoardCoordinate()) return;
+
+	FChessPieceState InspectedPieceState;
+
+	if (!ChessGameMode->TryGetPieceStateAtCoordinate(
+		InspectedOpponentCoordinate, InspectedPieceState)
+		|| InspectedPieceState.PieceID != InspectedOpponentPieceID
+		|| InspectedPieceState.PlayerColor == AssignedPlayerColor)
+	{
+		ClearOpponentInspection();
+		return;
+	}
+
+	ABoardTileActor* InspectedTile = ChessGameMode->GetBoardTileActorAtCoordinate(InspectedOpponentCoordinate);
+
+	if(!IsValid(InspectedTile))
+	{
+		ClearOpponentInspection();
+		return;
+	}
+
+	InspectedTile->SetPersistentHighlight(EBoardHighlightType::SelectedOpponent);
+
+	TrackPersistentHighlightedTile(InspectedTile);
+
+	TArray<FChessMove> InspectionAttacks;
+
+	if (!ChessGameMode->GetInspectionAttackMoves(InspectedOpponentCoordinate, InspectionAttacks)) return;
+
+	int32 ThreatenedPieceCount = 0;
+
+	for (const FChessMove& AttackMove : InspectionAttacks)
+	{
+		FChessPieceState TargetPieceState;
+
+		if (!ChessGameMode->TryGetPieceStateAtCoordinate(AttackMove.To, TargetPieceState)) continue;
+
+		// Only emphasize pieces friendly to this local player.
+		if (TargetPieceState.PlayerColor != AssignedPlayerColor) continue;
+
+		ABoardTileActor* TargetTile = ChessGameMode->GetBoardTileActorAtCoordinate(AttackMove.To);
+
+		if (!IsValid(TargetTile)) continue;
+
+		TargetTile->SetPersistentHighlight(EBoardHighlightType::ThreatenedFriendly);
+
+		TrackPersistentHighlightedTile(TargetTile);
+		++ThreatenedPieceCount;
+	}
+
+	UE_LOG(
+		LogTemp,
+		Display,
+		TEXT("ChessPlayerController: Inspecting opponent PieceID=%d at (%d,%d). ThreatenedFriendlyPieces=%d."),
+		InspectedOpponentPieceID,
+		InspectedOpponentCoordinate.X,
+		InspectedOpponentCoordinate.Y,
+		ThreatenedPieceCount
+	);
 }
 
 void AChessPlayerController::ClearOpponentInspection()
 {
+	InspectedOpponentPieceID = INDEX_NONE;
+	InspectedOpponentCoordinate = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
 }
 
 void AChessPlayerController::HandlePrimaryClick()
@@ -425,6 +524,33 @@ void AChessPlayerController::HandlePrimaryClick()
 	{
 		UE_LOG(LogTemp, Warning, TEXT("ChessPlayerController: Could not route click. ChessGameMode unavailable."));
 		return;
+	}
+
+	if (TryHandleOpponentInspection(ClickedCoordinate, ChessGameMode))
+	{
+		if (bLogClickDebug)
+		{
+			UE_LOG(
+				LogTemp,
+				Display,
+				TEXT("ChessPlayerController: Clicked coordinate X=%d Y=%d. LocalInspection=true."),
+				ClickedCoordinate.X,
+				ClickedCoordinate.Y
+			);
+		}
+
+		return;
+	}
+
+	const bool bHadOpponentInspection = InspectedOpponentPieceID != INDEX_NONE;
+
+	ClearOpponentInspection();
+
+	if (bHadOpponentInspection)
+	{
+		// Remove inspect overlays and restore any authoritative selection highlights
+		// before routing the new interaction.
+		RefreshPersistentHighlights();
 	}
 
 	const bool bInteractionAccepted = ChessGameMode->RequestTileInteraction(ClickedCoordinate);
