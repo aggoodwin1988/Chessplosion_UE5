@@ -22,6 +22,12 @@ class CHESSPLOSION_API AChessPlayerController : public APlayerController
 
 public:
 	AChessPlayerController();
+ virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+ UPROPERTY(Replicated, BlueprintReadOnly, Category="Chess|Network")
+ EPlayerColor AssignedColor = EPlayerColor::None;
+ UFUNCTION(Server, Reliable)
+ void ServerRequestTileInteraction(FBoardCoordinate Coordinate, int32 ExpectedRevision);
+
 
 protected:
 

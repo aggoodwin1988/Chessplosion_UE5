@@ -5,6 +5,8 @@
 #include "Board/BoardManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Rules/ChessRulesEngine.h"
+#include "Input/ChessPlayerController.h"
+#include "TimerManager.h"
 
 // ***********************
 // CONSTRUCTOR / LIFECYCLE
@@ -24,7 +26,8 @@ void AChessGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 
-	StartNewMatch();
+	// Wait until level actors have completed their BeginPlay initialization.
+ GetWorldTimerManager().SetTimerForNextTick(this, &AChessGameMode::StartDeferredMatch);
 }
 
 // *************
@@ -52,11 +55,12 @@ bool AChessGameMode::StartNewMatch()
 		return false;
 	}
 
-	ActivePlayerColor = StartingPlayerColor;
+	ActivePlayerColor = GetNetMode() == NM_Standalone ? StartingPlayerColor : EPlayerColor::White;
 	EnPassantTarget = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
 	ClearSelection();
 
 	SetMatchState(EMatchState::WaitingForInput);
+ PublishMatch();
 
 	UE_LOG(
 		LogTemp,
@@ -108,6 +112,7 @@ void AChessGameMode::ClearSelection()
 
 bool AChessGameMode::RequestTileInteraction(const FBoardCoordinate& Coordinate)
 {
+	if (!IsNetworkMatchReady()) return false;
 	if (CurrentMatchState == EMatchState::GameOver)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("ChessGameMode: RequestTileInteraction ignored. Match is over."));
@@ -159,6 +164,7 @@ bool AChessGameMode::RequestTileInteraction(const FBoardCoordinate& Coordinate)
 
 bool AChessGameMode::RequestSelectTile(const FBoardCoordinate& Coordinate)
 {
+ if (!IsNetworkMatchReady()) return false;
 	if (CurrentMatchState != EMatchState::WaitingForInput
 		&& CurrentMatchState != EMatchState::PieceSelected)
 	{
@@ -246,6 +252,7 @@ bool AChessGameMode::RequestSelectTile(const FBoardCoordinate& Coordinate)
 
 bool AChessGameMode::RequestMoveToTile(const FBoardCoordinate& Coordinate)
 {
+ if (!IsNetworkMatchReady()) return false;
 	if (CurrentMatchState != EMatchState::PieceSelected)
 	{
 		UE_LOG(
@@ -314,6 +321,7 @@ bool AChessGameMode::RequestMoveToTile(const FBoardCoordinate& Coordinate)
 	SetMatchState(EMatchState::TurnTransition);
 	SwitchTurn();
 	SetMatchState(EMatchState::WaitingForInput);
+ PublishMatch();
 
 	return true;
 }
@@ -484,3 +492,57 @@ bool AChessGameMode::IsUnsetCoordinate(const FBoardCoordinate& Coordinate)
 }
 
 
+
+void AChessGameMode::StartDeferredMatch() { StartNewMatch(); }
+
+bool AChessGameMode::IsNetworkMatchReady() const
+{
+ return GetNetMode() == NM_Standalone || (NetworkPlayers.Num() == 2 && !bNetworkMatchEnded);
+}
+
+void AChessGameMode::PublishMatch()
+{
+ if (IsValid(BoardManager)) BoardManager->PublishNetworkState(ActivePlayerColor, IsNetworkMatchReady() && CurrentMatchState != EMatchState::GameOver);
+}
+
+void AChessGameMode::PostLogin(APlayerController* NewPlayer)
+{
+ Super::PostLogin(NewPlayer);
+ AChessPlayerController* Player = Cast<AChessPlayerController>(NewPlayer);
+ if (!Player || GetNetMode() == NM_Standalone) return;
+ // Additional connections are spectators, never replacement players mid-match.
+ if (NetworkPlayers.Num() < 2 && !bNetworkMatchEnded)
+ {
+  Player->AssignedColor = NetworkPlayers.IsEmpty() ? EPlayerColor::White : EPlayerColor::Black;
+  NetworkPlayers.Add(Player);
+  Player->ForceNetUpdate();
+ }
+ PublishMatch();
+}
+
+void AChessGameMode::Logout(AController* Exiting)
+{
+ if (AChessPlayerController* Player = Cast<AChessPlayerController>(Exiting))
+ {
+  if (NetworkPlayers.Remove(Player) > 0)
+  {
+   bNetworkMatchEnded = true;
+   ClearSelection();
+   SetMatchState(EMatchState::GameOver);
+   PublishMatch();
+  }
+ }
+ Super::Logout(Exiting);
+}
+
+bool AChessGameMode::RequestPlayerInteraction(AChessPlayerController* Player, const FBoardCoordinate& Coordinate, int32 ExpectedRevision)
+{
+ if (!Player || !CacheBoardManager() || !Coordinate.IsValidBoardCoordinate()) return false;
+ if (GetNetMode() != NM_Standalone &&
+  (!IsNetworkMatchReady() || !NetworkPlayers.Contains(Player) || Player->AssignedColor != ActivePlayerColor || ExpectedRevision != BoardManager->NetworkRevision))
+ {
+  UE_LOG(LogTemp, Display, TEXT("Chess network: rejected input (waiting, wrong side, or stale board)."));
+  return false;
+ }
+ return RequestTileInteraction(Coordinate);
+}

@@ -20,6 +20,21 @@ class CHESSPLOSION_API ABoardManager : public AActor
 	
 public:
 	ABoardManager();
+ virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+ void PublishNetworkState(EPlayerColor ActivePlayer, bool bReady);
+ UPROPERTY(Replicated, BlueprintReadOnly, Category="Chess|Network")
+ EPlayerColor NetworkActivePlayer = EPlayerColor::None;
+ UPROPERTY(Replicated, BlueprintReadOnly, Category="Chess|Network")
+ bool bNetworkMatchReady = false;
+ UPROPERTY(Replicated, BlueprintReadOnly, Category="Chess|Network")
+ int32 NetworkRevision = 0;
+private:
+ UPROPERTY(ReplicatedUsing=OnRep_NetworkPieces)
+ TArray<FChessPieceState> NetworkPieces;
+ bool bNetworkVisualsReady = false;
+ UFUNCTION()
+ void OnRep_NetworkPieces();
+public:
 
 	// ***********
 	// BOARD SETUP
