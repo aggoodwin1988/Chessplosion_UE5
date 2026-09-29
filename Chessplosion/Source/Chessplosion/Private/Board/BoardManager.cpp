@@ -8,7 +8,6 @@
 #include "Rules/ChessRulesEngine.h"
 
 #include "Engine/World.h"
-#include "Net/UnrealNetwork.h"
 
 // ***********************
 // CONSTRUCTOR / LIFECYCLE
@@ -18,8 +17,6 @@
 ABoardManager::ABoardManager()
 {
 	PrimaryActorTick.bCanEverTick = false;
- bReplicates = true;
- bAlwaysRelevant = true;
 }
 
 // Called when the game starts or when spawned
@@ -32,8 +29,6 @@ void ABoardManager::BeginPlay()
 
 	SpawnVisualBoard();
 
-	bNetworkVisualsReady = true;
- if (!HasAuthority()) { OnRep_NetworkPieces(); return; }
 	if (bSpawnStandardPiecesOnBeginPlay) InitializeStandardStartingPieces();
 
 	// TEST: TEMPORARY KNIGHT
@@ -144,7 +139,6 @@ void ABoardManager::InitializeBoard()
 
 bool ABoardManager::InitializeStandardStartingPieces()
 {
- if (!HasAuthority()) return false;
 	if (!bBoardInitialized) InitializeBoard();
 
 	if (BoardWidth != ChessBoardConstants::Width || BoardHeight != ChessBoardConstants::Height)
@@ -607,7 +601,6 @@ bool ABoardManager::SpawnPiece(
 	const FBoardCoordinate& Coordinate,
 	int32& OutPieceID)
 {
- if (!HasAuthority()) return false;
 	OutPieceID = INDEX_NONE;
 
 	if (!bBoardInitialized) InitializeBoard();
@@ -742,7 +735,6 @@ bool ABoardManager::SpawnPiece(
 		return false;
 	}
 
-	SpawnedPieceActor->SetReplicates(false);
 	PieceStatesByID.Add(NewPieceID, NewPieceState);
 	PieceActorsByID.Add(NewPieceID, SpawnedPieceActor);
 	PieceDefinitionsByID.Add(NewPieceID, PieceDefinition);
@@ -760,7 +752,6 @@ bool ABoardManager::SpawnPiece(
 
 bool ABoardManager::RemovePieceByID(int32 PieceID)
 {
- if (!HasAuthority()) return false;
 	FChessPieceState* PieceState = PieceStatesByID.Find(PieceID);
 
 	if (PieceState == nullptr || !IsInBounds(PieceState->Coordinate))
@@ -832,7 +823,6 @@ bool ABoardManager::PlacePiece(int32 PieceID, const FBoardCoordinate& Coordinate
 */
 bool ABoardManager::MovePieceByID(int32 PieceID, const FBoardCoordinate& TargetCoordinate)
 {
- if (!HasAuthority()) return false;
 	FChessPieceState* MovingPieceState = PieceStatesByID.Find(PieceID);
 
 	if (MovingPieceState == nullptr)
@@ -921,7 +911,6 @@ bool ABoardManager::MovePieceByID(int32 PieceID, const FBoardCoordinate& TargetC
 */
 bool ABoardManager::ApplyValidatedMove(const FChessMove& Move)
 {
- if (!HasAuthority()) return false;
 	if (Move.MoveType == EChessMoveType::Move || Move.MoveType == EChessMoveType::Attack)
 	{
 		return CommitStandardChessMove(Move);
@@ -943,7 +932,6 @@ bool ABoardManager::ApplyValidatedMove(const FChessMove& Move)
 
 bool ABoardManager::MovePiece(const FBoardCoordinate& From, const FBoardCoordinate& To)
 {
- if (!HasAuthority()) return false;
 	const int32 MovingPieceID = GetOccupyingPieceID(From);
 
 	if (MovingPieceID == INDEX_NONE) return false;
@@ -959,7 +947,6 @@ bool ABoardManager::MovePiece(const FBoardCoordinate& From, const FBoardCoordina
 
 bool ABoardManager::CommitStandardChessMove(const FChessMove& Move)
 {
- if (!HasAuthority()) return false;
 	if (Move.MoveType != EChessMoveType::Move
 		&& Move.MoveType != EChessMoveType::Attack)
 	{
@@ -1086,7 +1073,6 @@ bool ABoardManager::CommitStandardChessMove(const FChessMove& Move)
 // 1.
 bool ABoardManager::RunApplyValidatedMoveSmokeTest()
 {
- if (!HasAuthority()) return false;
 #if UE_BUILD_SHIPPING
 	return false;
 #else
@@ -2014,69 +2000,3 @@ bool ABoardManager::RunBoardStateAudit() const
 	return bIsValid;
 }
 
-
-void ABoardManager::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
-{
- Super::GetLifetimeReplicatedProps(OutLifetimeProps);
- DOREPLIFETIME(ABoardManager, NetworkPieces);
- DOREPLIFETIME(ABoardManager, NetworkActivePlayer);
- DOREPLIFETIME(ABoardManager, bNetworkMatchReady);
- DOREPLIFETIME(ABoardManager, NetworkRevision);
-}
-
-void ABoardManager::PublishNetworkState(EPlayerColor ActivePlayer, bool bReady)
-{
- if (!HasAuthority()) return;
- NetworkPieces.Reset();
- PieceStatesByID.GenerateValueArray(NetworkPieces);
- NetworkPieces.Sort([](const FChessPieceState& A, const FChessPieceState& B) { return A.PieceID < B.PieceID; });
- NetworkActivePlayer = ActivePlayer;
- bNetworkMatchReady = bReady;
- ++NetworkRevision;
- ForceNetUpdate();
-}
-
-void ABoardManager::OnRep_NetworkPieces()
-{
- if (HasAuthority() || !bNetworkVisualsReady) return;
- // Clients render a complete authoritative snapshot; they never resolve moves.
- TArray<int32> RemovedIDs;
- for (const auto& Entry : PieceActorsByID)
- {
-  if (!NetworkPieces.ContainsByPredicate([&Entry](const FChessPieceState& State) { return State.PieceID == Entry.Key; }))
-   RemovedIDs.Add(Entry.Key);
- }
- for (int32 ID : RemovedIDs)
- {
-  if (AChessPieceActor* Actor = GetPieceActor(ID)) Actor->Destroy();
-  PieceActorsByID.Remove(ID);
- }
- PieceStatesByID.Reset();
- PieceDefinitionsByID.Reset();
- for (FBoardTileData& Tile : Tiles)
- {
-  Tile.OccupyingPieceID = INDEX_NONE;
-  Tile.bIsOccupied = false;
- }
- for (const FChessPieceState& State : NetworkPieces)
- {
-  UChessPieceDefinition* Definition = GetDefinitionForPieceType(State.PieceType);
-  PieceStatesByID.Add(State.PieceID, State);
-  PieceDefinitionsByID.Add(State.PieceID, Definition);
-  InternalSetOccupancy(State.Coordinate, State.PieceID);
-  AChessPieceActor* Actor = GetPieceActor(State.PieceID);
-  if (!Actor && PieceActorClass && Definition)
-  {
-   FActorSpawnParameters Params;
-   Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-   Actor = GetWorld()->SpawnActor<AChessPieceActor>(PieceActorClass, BoardToWorld(State.Coordinate), FRotator::ZeroRotator, Params);
-   if (Actor)
-   {
-    Actor->SetReplicates(false);
-    Actor->InitializePieceActor(State.PieceID, Definition, DefaultPieceVisualsDefinition, State);
-    PieceActorsByID.Add(State.PieceID, Actor);
-   }
-  }
-  SyncPieceActorToState(State.PieceID);
- }
-}

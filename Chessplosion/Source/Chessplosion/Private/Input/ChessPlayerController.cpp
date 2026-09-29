@@ -6,8 +6,6 @@
 #include "Gameplay/ChessGameMode.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
-#include "Board/BoardManager.h"
-#include "Net/UnrealNetwork.h"
 
 // ***********************
 // CONSTRUCTOR / LIFECYCLE
@@ -25,7 +23,6 @@ AChessPlayerController::AChessPlayerController()
 void AChessPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
- if (!IsLocalController()) return;
 
 	bShowMouseCursor = true;
 	bEnableClickEvents = true;
@@ -76,20 +73,27 @@ void AChessPlayerController::HandlePrimaryClick()
 		return;
 	}
 
- ABoardManager* Board = Cast<ABoardManager>(UGameplayStatics::GetActorOfClass(this, ABoardManager::StaticClass()));
- if (Board) ServerRequestTileInteraction(ClickedCoordinate, Board->NetworkRevision);
-}
+	AChessGameMode* ChessGameMode = GetChessGameMode();
 
-void AChessPlayerController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
-{
- Super::GetLifetimeReplicatedProps(OutLifetimeProps);
- DOREPLIFETIME(AChessPlayerController, AssignedColor);
-}
+	if (!IsValid(ChessGameMode))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("ChessPlayerController: Could not route click. ChessGameMode unavailable."));
+		return;
+	}
 
-void AChessPlayerController::ServerRequestTileInteraction_Implementation(FBoardCoordinate Coordinate, int32 ExpectedRevision)
-{
- if (AChessGameMode* Mode = GetChessGameMode())
-  Mode->RequestPlayerInteraction(this, Coordinate, ExpectedRevision);
+	const bool bInteractionAccepted = ChessGameMode->RequestTileInteraction(ClickedCoordinate);
+
+	if (bLogClickDebug)
+	{
+		UE_LOG(
+			LogTemp,
+			Display,
+			TEXT("ChessPlayerController: Clicked coordinate X=%d Y=%d. Accepted=%s."),
+			ClickedCoordinate.X,
+			ClickedCoordinate.Y,
+			bInteractionAccepted ? TEXT("true") : TEXT("false")
+		);
+	}
 }
 
 bool AChessPlayerController::TryGetClickedBoardCoordinate(FBoardCoordinate& OutCoordinate) const

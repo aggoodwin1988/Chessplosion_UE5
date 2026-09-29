@@ -8,7 +8,6 @@
 #include "ChessGameMode.generated.h"
 
 class ABoardManager;
-class AChessPlayerController;
 
 /**
  * Owns match flow, turn sequencing, selected-piece state, and high-level
@@ -22,17 +21,6 @@ class CHESSPLOSION_API AChessGameMode : public AGameModeBase
 
 public:
 	AChessGameMode();
- virtual void PostLogin(APlayerController* NewPlayer) override;
- virtual void Logout(AController* Exiting) override;
- bool RequestPlayerInteraction(AChessPlayerController* Player, const FBoardCoordinate& Coordinate, int32 ExpectedRevision);
-private:
- UPROPERTY()
- TArray<TObjectPtr<AChessPlayerController>> NetworkPlayers;
- bool bNetworkMatchEnded = false;
- bool IsNetworkMatchReady() const;
- void PublishMatch();
- void StartDeferredMatch();
-public:
 
 	// ***********************
 	// CONSTRUCTOR / LIFECYCLE
