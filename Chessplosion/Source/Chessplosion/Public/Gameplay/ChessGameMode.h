@@ -7,7 +7,9 @@
 #include "Board/BoardTypes.h"
 #include "ChessGameMode.generated.h"
 
+// Forward Declarations
 class ABoardManager;
+class ABoardTileActor;
 
 /**
  * Owns match flow, turn sequencing, selected-piece state, and high-level
@@ -39,6 +41,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Chess|Match")
 	bool StartNewMatch();
 
+	UFUNCTION(BlueprintCallable, Category = "Chess|Match")
+	bool RestartMatch();
+
+	UFUNCTION(BlueprintCallable, Category = "Chess|Match")
+	bool Resign(EPlayerColor ResigningPlayerColor);
+
+	UFUNCTION(BlueprintCallable, Category = "Chess|Match")
+	FChessMatchResult GetCurrentMatchResult() const;
+
 	UFUNCTION(BlueprintPure, Category = "Chess|Match")
 	EPlayerColor GetActivePlayerColor() const;
 
@@ -50,6 +61,12 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Chess|Selection")
 	bool HasSelectedPiece() const;
+
+	UFUNCTION(BlueprintPure, Category = "Chess|Selection")
+	FBoardCoordinate GetSelectedPieceCoordinate() const;
+
+	UFUNCTION(BlueprintPure, Category = "Chess|Selection")
+	ABoardTileActor* GetBoardTileActorAtCoordinate(const FBoardCoordinate& Coordinate) const;
 
 	UFUNCTION(BlueprintCallable, Category = "Chess|Selection")
 	void ClearSelection();
@@ -73,6 +90,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Chess|Rules")
 	bool IsCoordinateInCurrentMoves(const FBoardCoordinate& Coordinate) const;
 
+	// NOTE: Provides presentation data w/o giving controller direct access to BoardManager
+	UFUNCTION(BlueprintPure, Category = "Chess|Board")
+	bool TryGetPieceStateAtCoordinate(const FBoardCoordinate& Coordinate, FChessPieceState& OutPieceState) const;
+
+	// NOTE: Read-only temp position calculating legal attacks,
+	// never modifies GameMode, BoardManager, selection or turn state.
+	UFUNCTION(BlueprintPure, Category = "Chess|Inspection")
+	bool GetInspectionAttackMoves(const FBoardCoordinate& Coordinate, TArray<FChessMove>& OutAttackMoves) const;
+
 protected:
 
 	// ****************
@@ -89,12 +115,11 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Match")
 	EMatchState CurrentMatchState = EMatchState::Booting;
 
-	// Chess-Plosion project convention: White starts by default.
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Chess|Match")
-	EPlayerColor StartingPlayerColor = EPlayerColor::White;
-
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Match")
 	EPlayerColor ActivePlayerColor = EPlayerColor::None;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Match")
+	FChessMatchResult CurrentMatchResult;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Selection")
 	int32 SelectedPieceID = INDEX_NONE;
@@ -105,7 +130,7 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Rules")
 	TArray<FChessMove> CurrentAvailableMoves;
 
-	// Special moves are not yet implemented. INDEX_NONE/INDEX_NONE means unset.
+	// INDEX_NONE/INDEX_NONE means no en-passant target is available.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Moves")
 	FBoardCoordinate EnPassantTarget = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
 
@@ -118,11 +143,19 @@ private:
 
 	bool CacheBoardManager();
 
+	bool AssignPlayerColorsForCurrentMatch();
+
 	bool GenerateMovesForPieceID(int32 PieceID, TArray<FChessMove>& OutMoves) const;
 
 	const FChessMove* FindCurrentMoveToCoordinate(const FBoardCoordinate& Coordinate) const;
 
+	void UpdateEnPassantTargetAfterMove(const FChessMove& AppliedMove);
+
+	void EvaluatePostMoveMatchState();
+
 	void SetMatchState(EMatchState NewMatchState);
+
+	void CompleteMatch(EMatchEndReason EndReason, EPlayerColor WinningPlayerColor, EPlayerColor LosingPlayerColor);
 
 	void SwitchTurn();
 

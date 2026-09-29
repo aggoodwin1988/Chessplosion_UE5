@@ -3,7 +3,9 @@
 
 #include "Gameplay/ChessGameMode.h"
 #include "Board/BoardManager.h"
+#include "Input/ChessPlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Board/BoardTileActor.h"
 #include "Rules/ChessRulesEngine.h"
 
 // ***********************
@@ -13,8 +15,8 @@
 AChessGameMode::AChessGameMode()
 {
 	CurrentMatchState = EMatchState::Booting;
-	StartingPlayerColor = EPlayerColor::White;
 	ActivePlayerColor = EPlayerColor::None;
+	CurrentMatchResult.Reset();
 	SelectedPieceID = INDEX_NONE;
 	SelectedPieceCoordinate = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
 	EnPassantTarget = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
@@ -33,26 +35,38 @@ void AChessGameMode::BeginPlay()
 
 bool AChessGameMode::StartNewMatch()
 {
+	CurrentMatchResult.Reset();
 	SetMatchState(EMatchState::Setup);
 
 	if (!CacheBoardManager())
 	{
 		UE_LOG(LogTemp, Error, TEXT("ChessGameMode: StartNewMatch failed. Could not cache BoardManager."));
-		SetMatchState(EMatchState::GameOver);
+		CompleteMatch(EMatchEndReason::InternalError, EPlayerColor::None, EPlayerColor::None);
 		return false;
 	}
 
-	// BoardManager currently handles InitializeBoard(), SpawnVisualBoard(),
+	// NOTE: BoardManager currently handles InitializeBoard(), SpawnVisualBoard(),
 	// and optional InitializeStandardStartingPieces() in its own BeginPlay().
 	// For now, GameMode validates that a standard board exists by asking for an audit.
 	if (!BoardManager->RunBoardStateAudit())
 	{
 		UE_LOG(LogTemp, Error, TEXT("ChessGameMode: StartNewMatch failed. Board audit failed."));
-		SetMatchState(EMatchState::GameOver);
+		CompleteMatch(EMatchEndReason::InternalError, EPlayerColor::None, EPlayerColor::None);
 		return false;
 	}
 
-	ActivePlayerColor = StartingPlayerColor;
+	// NOTE: Player assignment and opening turn are separate.
+	// Assignment may be White or Black, but White always opens the match.
+	if (!AssignPlayerColorsForCurrentMatch())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("ChessGameMode: Match will continue w/o local player-color assignment.")
+		);
+	}
+
+	ActivePlayerColor = EPlayerColor::White;
 	EnPassantTarget = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
 	ClearSelection();
 
@@ -66,6 +80,139 @@ bool AChessGameMode::StartNewMatch()
 	);
 
 	return true;
+}
+
+bool AChessGameMode::RestartMatch()
+{
+	UE_LOG(
+		LogTemp,
+		Display,
+		TEXT("ChessGameMode: Restart requested.")
+	);
+
+	// Enter Setup first so ClearSelection() does not transition the
+	// match back to WaitingForInput while the board is being reset.
+	CurrentMatchResult.Reset();
+	SetMatchState(EMatchState::Setup);
+
+	if (!CacheBoardManager())
+	{
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("ChessGameMode: RestartMatch failed. BoardManager unavailable.")
+		);
+
+		ClearSelection();
+		ActivePlayerColor = EPlayerColor::None;
+		EnPassantTarget = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
+
+		CompleteMatch(EMatchEndReason::InternalError, EPlayerColor::None, EPlayerColor::None);
+		return false;
+	}
+
+	// Invalidate all references to the old match before its pieces
+	// an PieceIDs are destroyed.
+	ClearSelection();
+	ActivePlayerColor = EPlayerColor::None;
+	EnPassantTarget = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
+
+	// This clears old pieces, occupancy, registries, and PieceIDs,
+	// then creates the standard 32-piece starting position.
+	// It preserves the existing logical and visual tile actors.
+	if (!BoardManager->InitializeStandardStartingPieces())
+	{
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("ChessGameMode: RestartMatch failed. Could not restore the standard starting position.")
+		);
+
+		CompleteMatch(EMatchEndReason::InternalError, EPlayerColor::None, EPlayerColor::None);
+		return false;
+	}
+
+	// Reuse verified startup path to:
+	// - audit restored board,
+	// - assign player colors,
+	// - set White as the opening side,
+	// - clear en-passant and selection state,
+	// - return to WaitingForInput.
+	if (!StartNewMatch())
+	{
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("ChessGameMode: RestartMatch failed during match initialization.")
+		);
+
+		return false;
+
+	}
+
+	UE_LOG(
+		LogTemp,
+		Display,
+		TEXT("ChessGameMode: Match restarted successfully. ActivePlayer=%d."),
+		static_cast<int32>(ActivePlayerColor)
+	);
+
+	return true;
+}
+
+bool AChessGameMode::Resign(EPlayerColor ResigningPlayerColor)
+{
+	if (ResigningPlayerColor != EPlayerColor::Black && ResigningPlayerColor != EPlayerColor::White)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("ChessGameMode: Resignation rejected. Invalid player color=%d."),
+			static_cast<int32>(ResigningPlayerColor)
+		);
+
+		return false;
+	}
+
+	const bool bCanResign =
+		CurrentMatchState == EMatchState::WaitingForInput
+		|| CurrentMatchState == EMatchState::PieceSelected
+		|| CurrentMatchState == EMatchState::Paused;
+
+	if (!bCanResign)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("ChessGameMode: Resignation rejected. CurrentMatchState=%d."),
+			static_cast<int32>(CurrentMatchState)
+		);
+
+		return false;
+	}
+
+	const EPlayerColor WinningPlayerColor = GetOppositePlayerColor(ResigningPlayerColor);
+
+	CompleteMatch(
+		EMatchEndReason::Resignation,
+		WinningPlayerColor,
+		ResigningPlayerColor
+	);
+
+	UE_LOG(
+		LogTemp,
+		Display,
+		TEXT("ChessGameMode: Player resigned. ResigningPlayer=%d WinningPlayer=%d."),
+		static_cast<int32>(ResigningPlayerColor),
+		static_cast<int32>(WinningPlayerColor)
+	);
+
+	return true;
+}
+
+FChessMatchResult AChessGameMode::GetCurrentMatchResult() const
+{
+	return CurrentMatchResult;
 }
 
 EPlayerColor AChessGameMode::GetActivePlayerColor() const
@@ -86,6 +233,18 @@ int32 AChessGameMode::GetSelectedPieceID() const
 bool AChessGameMode::HasSelectedPiece() const
 {
 	return SelectedPieceID != INDEX_NONE;
+}
+
+FBoardCoordinate AChessGameMode::GetSelectedPieceCoordinate() const
+{
+	return SelectedPieceCoordinate;
+}
+
+ABoardTileActor* AChessGameMode::GetBoardTileActorAtCoordinate(const FBoardCoordinate& Coordinate) const
+{
+	if (!IsValid(BoardManager) || !Coordinate.IsValidBoardCoordinate()) return nullptr;
+
+	return BoardManager->GetTileActorAtCoordinate(Coordinate);
 }
 
 void AChessGameMode::ClearSelection()
@@ -167,7 +326,7 @@ bool AChessGameMode::RequestSelectTile(const FBoardCoordinate& Coordinate)
 			Warning,
 			TEXT("ChessGameMode: RequestSelectTile failed. CurrentMatchState=%d."),
 			static_cast<int32>(CurrentMatchState)
-			);
+		);
 		return false;
 	}
 
@@ -308,12 +467,13 @@ bool AChessGameMode::RequestMoveToTile(const FBoardCoordinate& Coordinate)
 		static_cast<int32>(ApprovedMove->MoveType)
 	);
 
+	UpdateEnPassantTargetAfterMove(*ApprovedMove);
+
 	ClearSelection();
 
-	// Promotion, check/mate, stalemate, and Chess-Plosion combat are deferred.
 	SetMatchState(EMatchState::TurnTransition);
 	SwitchTurn();
-	SetMatchState(EMatchState::WaitingForInput);
+	EvaluatePostMoveMatchState();
 
 	return true;
 }
@@ -326,6 +486,53 @@ const TArray<FChessMove>& AChessGameMode::GetCurrentAvailableMoves() const
 bool AChessGameMode::IsCoordinateInCurrentMoves(const FBoardCoordinate& Coordinate) const
 {
 	return FindCurrentMoveToCoordinate(Coordinate) != nullptr;
+}
+
+bool AChessGameMode::TryGetPieceStateAtCoordinate(const FBoardCoordinate& Coordinate, FChessPieceState& OutPieceState) const
+{
+	OutPieceState = FChessPieceState();
+
+	if (!IsValid(BoardManager) || !Coordinate.IsValidBoardCoordinate()) return false;
+
+	return BoardManager->GetPieceStateAtCoordinate(Coordinate, OutPieceState);
+}
+
+bool AChessGameMode::GetInspectionAttackMoves(const FBoardCoordinate& Coordinate, TArray<FChessMove>& OutAttackMoves) const
+{
+	OutAttackMoves.Empty();
+
+	if (!IsValid(BoardManager) || !Coordinate.IsValidBoardCoordinate()) return false;
+
+	FChessPieceState InspectedPieceState;
+
+	if (!BoardManager->GetPieceStateAtCoordinate(Coordinate, InspectedPieceState)) return false;
+
+	FChessPosition InspectionPosition;
+
+	// Inspection evaluates the selected piece as though its color
+	// were active, w/o changing the real match turn.
+	// En passant is intentionally excluded from this local preview.
+	const bool bBuiltPosition = BoardManager->BuildPositionSnapshot(
+		InspectedPieceState.PlayerColor,
+		FBoardCoordinate(INDEX_NONE, INDEX_NONE),
+		InspectionPosition
+	);
+
+	if (!bBuiltPosition) return false;
+
+	TArray<FChessMove> LegalMoves;
+
+	if (!FChessRulesEngine::GenerateLegalMovesForPiece(
+		InspectionPosition,
+		InspectedPieceState.PieceID,
+		LegalMoves)) return false;
+
+	for (const FChessMove& Move : LegalMoves)
+	{
+		if (Move.IsAttack()) OutAttackMoves.Add(Move);
+	}
+
+	return true;
 }
 
 // **********************
@@ -351,6 +558,40 @@ bool AChessGameMode::CacheBoardManager()
 		UE_LOG(LogTemp, Error, TEXT("ChessGameMode: Could not find ABoardManager in the level."));
 		return false;
 	}
+
+	return true;
+}
+
+bool AChessGameMode::AssignPlayerColorsForCurrentMatch()
+{
+	AChessPlayerController* ChessPlayerController = Cast<AChessPlayerController>(UGameplayStatics::GetPlayerController(this, 0));
+
+	if (!IsValid(ChessPlayerController))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("ChessGameMode: Could not assign player colors. ChessPlayerController unavailable.")
+		);
+
+		return false;
+	}
+
+	// NOTE: The current prototype has one local human controller.
+	// Its opponent is implicitly assigned the opposite color.
+	const EPlayerColor AssignedPlayerColor = FMath::RandBool() ? EPlayerColor::White : EPlayerColor::Black;
+
+	if (!ChessPlayerController->SetAssignedPlayerColor(AssignedPlayerColor)) return false;
+
+	const EPlayerColor OpponentPlayerColor = GetOppositePlayerColor(AssignedPlayerColor);
+
+	UE_LOG(
+		LogTemp,
+		Display,
+		TEXT("ChessGameMode: Player colors assigned. LocalPlayer=%s Opponent=%s."),
+		AssignedPlayerColor == EPlayerColor::White ? TEXT("White") : TEXT("Black"),
+		OpponentPlayerColor == EPlayerColor::White ? TEXT("White") : TEXT("Black")
+	);
 
 	return true;
 }
@@ -405,7 +646,7 @@ bool AChessGameMode::GenerateMovesForPieceID(int32 PieceID, TArray<FChessMove>& 
 		return false;
 	}
 
-	const bool bGeneratedMoves = FChessRulesEngine::GeneratePseudoLegalMovesForPiece(
+	const bool bGeneratedMoves = FChessRulesEngine::GenerateLegalMovesForPiece(
 		Position,
 		PieceID,
 		OutMoves
@@ -416,7 +657,7 @@ bool AChessGameMode::GenerateMovesForPieceID(int32 PieceID, TArray<FChessMove>& 
 		UE_LOG(
 			LogTemp,
 			Warning,
-			TEXT("ChessGameMode: GeneratePseudoLegalMovesForPiece failed for PieceID=%d."),
+			TEXT("ChessGameMode: GenerateLegalMovesForPiece failed for PieceID=%d."),
 			PieceID
 		);
 		return false;
@@ -432,6 +673,144 @@ const FChessMove* AChessGameMode::FindCurrentMoveToCoordinate(const FBoardCoordi
 		{
 			return CandidateMove.To == Coordinate;
 		}
+	);
+}
+
+void AChessGameMode::UpdateEnPassantTargetAfterMove(const FChessMove& AppliedMove)
+{
+	EnPassantTarget = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
+
+	if (!IsValid(BoardManager))
+	{
+		return;
+	}
+
+	if (AppliedMove.MoveType != EChessMoveType::Move)
+	{
+		return;
+	}
+
+	FChessPieceState MovedPieceState;
+
+	if (!BoardManager->GetPieceState(AppliedMove.MovingPieceID, MovedPieceState))
+	{
+		return;
+	}
+
+	if (MovedPieceState.PieceType != EPieceType::Pawn)
+	{
+		return;
+	}
+
+	const int32 DeltaY = AppliedMove.To.Y - AppliedMove.From.Y;
+
+	if (FMath::Abs(DeltaY) != 2)
+	{
+		return;
+	}
+
+	EnPassantTarget = FBoardCoordinate(
+		AppliedMove.From.X,
+		AppliedMove.From.Y + (DeltaY / 2)
+	);
+
+	UE_LOG(
+		LogTemp,
+		Display,
+		TEXT("ChessGameMode: EnPassantTarget set to X=%d Y=%d after PieceID=%d moved two squares."),
+		EnPassantTarget.X,
+		EnPassantTarget.Y,
+		AppliedMove.MovingPieceID
+	);
+}
+
+void AChessGameMode::EvaluatePostMoveMatchState()
+{
+	if (!IsValid(BoardManager))
+	{
+		CompleteMatch(EMatchEndReason::InternalError, EPlayerColor::None, EPlayerColor::None);
+		UE_LOG(LogTemp, Error, TEXT("ChessGameMode: Match ended because BoardManager is invalid during post-move evaluation."));
+		return;
+	}
+
+	FChessPosition Position;
+
+	const bool bSnapshotBuilt = BoardManager->BuildPositionSnapshot(
+		ActivePlayerColor,
+		EnPassantTarget,
+		Position
+	);
+
+	if (!bSnapshotBuilt)
+	{
+		CompleteMatch(EMatchEndReason::InternalError, EPlayerColor::None, EPlayerColor::None);
+
+		UE_LOG(LogTemp, Error, TEXT("ChessGameMode: Match ended because post-move position snapshot failed."));
+		return;
+	}
+
+	if (FChessRulesEngine::IsCheckmate(Position, ActivePlayerColor))
+	{
+		CompleteMatch(EMatchEndReason::InternalError, EPlayerColor::None, EPlayerColor::None);
+
+		UE_LOG(
+			LogTemp,
+			Display,
+			TEXT("ChessGameMode: Checkmate. LosingPlayer=%d WinningPlayer=%d."),
+			static_cast<int32>(ActivePlayerColor),
+			static_cast<int32>(GetOppositePlayerColor(ActivePlayerColor))
+		);
+
+		return;
+	}
+
+	if (FChessRulesEngine::IsStalemate(Position, ActivePlayerColor))
+	{
+		CompleteMatch(EMatchEndReason::InternalError, EPlayerColor::None, EPlayerColor::None);
+
+		UE_LOG(
+			LogTemp,
+			Display,
+			TEXT("ChessGameMode: Stalemate. ActivePlayer=%d has no legal moves and is not in check."),
+			static_cast<int32>(ActivePlayerColor)
+		);
+
+		return;
+	}
+
+	if (FChessRulesEngine::IsKingInCheck(Position, ActivePlayerColor))
+	{
+		UE_LOG(
+			LogTemp,
+			Display,
+			TEXT("ChessGameMode: Check. ActivePlayer=%d is in check."),
+			static_cast<int32>(ActivePlayerColor)
+		);
+	}
+
+	SetMatchState(EMatchState::WaitingForInput);
+}
+
+void AChessGameMode::CompleteMatch(const EMatchEndReason EndReason, const EPlayerColor WinningPlayerColor, const EPlayerColor LosingPlayerColor)
+{
+	CurrentMatchResult.EndReason = EndReason;
+	CurrentMatchResult.WinningPlayerColor = WinningPlayerColor;
+	CurrentMatchResult.LosingPlayerColor = LosingPlayerColor;
+
+	EnPassantTarget = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
+
+	// Set GameOver before clearing selection so ClearSelection()
+	// cannot transition the match back for WaitingForInput.
+	SetMatchState(EMatchState::GameOver);
+	ClearSelection();
+
+	UE_LOG(
+		LogTemp,
+		Display,
+		TEXT("ChessGameMode: Match completed. EndReason=%d Winner=%d Loser=%d."),
+		static_cast<int32>(CurrentMatchResult.EndReason),
+		static_cast<int32>(CurrentMatchResult.WinningPlayerColor),
+		static_cast<int32>(CurrentMatchResult.LosingPlayerColor)
 	);
 }
 
@@ -452,7 +831,6 @@ void AChessGameMode::SetMatchState(EMatchState NewMatchState)
 void AChessGameMode::SwitchTurn()
 {
 	ActivePlayerColor = GetOppositePlayerColor(ActivePlayerColor);
-	EnPassantTarget = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
 
 	UE_LOG(
 		LogTemp,
@@ -462,6 +840,9 @@ void AChessGameMode::SwitchTurn()
 	);
 }
 
+// Private helper for switching player duplicated in ChessRulesEngine
+// Black moved -> White to Move
+// White moved -> Black to Move
 EPlayerColor AChessGameMode::GetOppositePlayerColor(EPlayerColor PlayerColor)
 {
 	switch (PlayerColor)

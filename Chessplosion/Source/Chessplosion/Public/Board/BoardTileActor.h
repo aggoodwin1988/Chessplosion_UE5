@@ -35,6 +35,21 @@ public: // Members
 	FTransform GetPieceAnchorWorldTransform() const;
 
 	UFUNCTION(BlueprintCallable, Category = "Tile|Visual")
+	void SetPersistentHighlight(EBoardHighlightType NewHighlightType);
+
+	UFUNCTION(BlueprintCallable, Category = "Tile|Visual")
+	void SetHoverHighlight(EBoardHighlightType NewHighlightType);
+
+	UFUNCTION(BlueprintCallable, Category = "Tile|Visual")
+	void ClearPersistentHighlight();
+
+	UFUNCTION(BlueprintCallable, Category = "Tile|Visual")
+	void ClearHoverHighlight();
+
+	UFUNCTION(BlueprintCallable, Category = "Tile|Visual")
+	void ClearAllHighlights();
+
+	UFUNCTION(BlueprintCallable, Category = "Tile|Visual")
 	void SetSelectedHighlight();
 
 	UFUNCTION(BlueprintCallable, Category = "Tile|Visual")
@@ -65,6 +80,7 @@ protected:
 	const USceneComponent* FindPieceAnchorComponent() const;
 
 	// TILE COLORS / HIGHLIGHTS
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tile|Visual")
 	FLinearColor DarkTileColor;
 
@@ -72,13 +88,43 @@ protected:
 	FLinearColor LightTileColor;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tile|Visual")
-	FLinearColor SelectedHighlightColor = FLinearColor::Yellow;
+	FLinearColor SelectedHighlightColor = FLinearColor(0.35f, 0.78f, 1.0f, 1.0f);
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tile|Visual")
 	FLinearColor LegalHighlightColor = FLinearColor::Green;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tile|Visual")
 	FLinearColor AttackHighlightColor = FLinearColor::Red;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tile|Visual")
+	EBoardHighlightType PersistentHighlightType = EBoardHighlightType::None;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tile|Visual")
+	EBoardHighlightType HoverHighlightType = EBoardHighlightType::None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tile|Visual|Hover")
+	FLinearColor TileHoverColor =
+		FLinearColor(0.72f, 0.82f, 1.0f, 1.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tile|Visual|Hover")
+	FLinearColor FriendlyHoverColor =
+		FLinearColor(0.58f, 0.92f, 0.85f, 1.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tile|Visual|Hover")
+	FLinearColor OpponentHoverColor =
+		FLinearColor(1.0f, 0.68f, 0.78f, 1.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tile|Visual")
+	FLinearColor OpponentSelectedHighlightColor =
+		FLinearColor(1.0f, 0.42f, 0.62f, 1.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tile|Visual")
+	FLinearColor ThreatenedFriendlyHighlightColor =
+		FLinearColor(1.0f, 0.62f, 0.72f, 1.0f);
+
+	void RefreshHighlightVisual();
+
+	void ApplyHighlightVisual(EBoardHighlightType HighlightType);
 
 	void ApplyNormalVisual();
 

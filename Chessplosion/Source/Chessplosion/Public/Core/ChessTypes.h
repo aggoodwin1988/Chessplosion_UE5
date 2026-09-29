@@ -156,7 +156,7 @@ public:
 	TArray<int32> OccupancyBySquare;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Position")
-	EPlayerColor ActivePlayer = EPlayerColor::Black;
+	EPlayerColor ActivePlayer = EPlayerColor::White;
 
 	// Invalid unless an immediately preceding two-square pawn move created an
 	// en-passant opportunity.
@@ -167,7 +167,7 @@ public:
 	{
 		Pieces.Reset();
 		OccupancyBySquare.Init(INDEX_NONE, ChessBoardConstants::SquareCount);
-		ActivePlayer = EPlayerColor::Black;
+		ActivePlayer = EPlayerColor::White;
 		EnPassantTarget = FBoardCoordinate();
 	}
 
@@ -196,6 +196,39 @@ public:
 	}
 };
 
+USTRUCT(BlueprintType)
+struct FChessMatchResult
+{
+	GENERATED_BODY()
+
+public:
+
+	UPROPERTY(BlueprintReadOnly, Category = "Match Result")
+	EMatchEndReason EndReason = EMatchEndReason::None;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Match Result")
+	EPlayerColor WinningPlayerColor = EPlayerColor::None;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Match Result")
+	EPlayerColor LosingPlayerColor = EPlayerColor::None;
+
+	bool HasResult() const
+	{
+		return EndReason != EMatchEndReason::None;
+	}
+
+	bool IsDraw() const
+	{
+		return EndReason == EMatchEndReason::Stalemate;
+	}
+
+	void Reset()
+	{
+		EndReason = EMatchEndReason::None;
+		WinningPlayerColor = EPlayerColor::None;
+		LosingPlayerColor = EPlayerColor::None;
+	}
+};
 
 USTRUCT(BlueprintType)
 struct FMoveResult

@@ -40,6 +40,16 @@ enum class EMatchState : uint8
 };
 
 UENUM(BlueprintType)
+enum class EMatchEndReason : uint8
+{
+	None			UMETA(DisplayName = "None"),
+	Checkmate		UMETA(DisplayName = "Checkmate"),
+	Stalemate		UMETA(DisplayName = "Stalemate"),
+	Resignation		UMETA(DisplayName = "Resignation"),
+	InternalError	UMETA(DisplayName = "Internal Error")
+};
+
+UENUM(BlueprintType)
 enum class EChessMoveType : uint8
 {
 	None UMETA(DisplayName = "None"),
@@ -50,6 +60,20 @@ enum class EChessMoveType : uint8
 	EnPassant UMETA(DisplayName = "En Passant"),
 	Promotion UMETA(DisplayName = "Promotion"),
 	PromotionAttack UMETA(DisplayName = "Promotion Attack")
+};
+
+UENUM(BlueprintType)
+enum class EBoardHighlightType : uint8
+{
+	None				UMETA(DisplayName = "None"),
+	TileHover			UMETA(DisplayName = "Tile Hover"),
+	FriendlyHover		UMETA(DisplayName = "Friendly Hover"),
+	OpponentHover		UMETA(DisplayName = "Opponent Hover"),
+	SelectedFriendly	UMETA(DisplayName = "Selected Friendly"),
+	SelectedOpponent	UMETA(DisplayName = "Selected Opponent"),
+	LegalMove			UMETA(DisplayName = "Legal Move"),
+	AttackTarget		UMETA(DisplayName = "Attack Target"),
+	ThreatenedFriendly	UMETA(DisplayName = "Threatened Friendly")
 };
 
 UENUM(BlueprintType)

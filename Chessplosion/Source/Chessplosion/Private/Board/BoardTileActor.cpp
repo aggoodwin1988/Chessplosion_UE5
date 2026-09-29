@@ -20,8 +20,10 @@ void ABoardTileActor::InitializeTile(const FBoardCoordinate& InCoordinate, bool 
 	BoardCoordinate = InCoordinate;
 	bIsDarkTile = bInIsDarkTile;
 
-	// Apply normal visual
-	ApplyNormalVisual();
+	PersistentHighlightType = EBoardHighlightType::None;
+	HoverHighlightType = EBoardHighlightType::None;
+
+	RefreshHighlightVisual();
 }
 
 FBoardCoordinate ABoardTileActor::GetBoardCoordinate() const
@@ -74,31 +76,61 @@ FTransform ABoardTileActor::GetPieceAnchorWorldTransform() const
 	return GetActorTransform();
 }
 
+void ABoardTileActor::SetPersistentHighlight(EBoardHighlightType NewHighlightType)
+{
+	if (PersistentHighlightType == NewHighlightType) return;
+
+	PersistentHighlightType = NewHighlightType;
+	RefreshHighlightVisual();
+}
+
+void ABoardTileActor::SetHoverHighlight(EBoardHighlightType NewHighlightType)
+{
+	if (HoverHighlightType == NewHighlightType) return;
+
+	HoverHighlightType = NewHighlightType;
+	RefreshHighlightVisual();
+}
+
+void ABoardTileActor::ClearPersistentHighlight()
+{
+	SetPersistentHighlight(EBoardHighlightType::None);
+}
+
+void ABoardTileActor::ClearHoverHighlight()
+{
+	SetHoverHighlight(EBoardHighlightType::None);
+}
+
+void ABoardTileActor::ClearAllHighlights()
+{
+	PersistentHighlightType = EBoardHighlightType::None;
+	HoverHighlightType = EBoardHighlightType::None;
+
+	RefreshHighlightVisual();
+}
+
+// Compatability wrappers for original tile interface
+
 void ABoardTileActor::SetSelectedHighlight()
 {
-	// if sprite component exists
-	if (!SpriteComponent) return;
-
-	// set sprite color to specific highlight color
-	SpriteComponent->SetSpriteColor(SelectedHighlightColor);
+	SetPersistentHighlight(EBoardHighlightType::SelectedFriendly);
 }
 
 void ABoardTileActor::SetLegalHighlight()
 {
-	if (!SpriteComponent) return;
-
-	SpriteComponent->SetSpriteColor(LegalHighlightColor);
+	SetPersistentHighlight(EBoardHighlightType::LegalMove);
 }
 
 void ABoardTileActor::SetAttackHighlight()
 {
-	if (!SpriteComponent) return;
-
-	SpriteComponent->SetSpriteColor(AttackHighlightColor);
+	SetPersistentHighlight(EBoardHighlightType::AttackTarget);
 }
 
-
-
+void ABoardTileActor::ClearHighlight()
+{
+	ClearAllHighlights();
+}
 
 // Called when the game starts or when spawned
 void ABoardTileActor::BeginPlay()
@@ -118,8 +150,56 @@ void ABoardTileActor::ApplyNormalVisual()
 	SpriteComponent->SetSpriteColor(TargetColor);
 }
 
-void ABoardTileActor::ClearHighlight()
+void ABoardTileActor::RefreshHighlightVisual()
 {
-	// Restore normal visual
-	ApplyNormalVisual();
+	// Hover temporarily takes visual priority. Clearing it reveals
+	// the persistent selection, move, or attack highlight beneath.
+	const EBoardHighlightType DisplayedHighlightType = HoverHighlightType != EBoardHighlightType::None ? HoverHighlightType : PersistentHighlightType;
+
+	ApplyHighlightVisual(DisplayedHighlightType);
+}
+
+void ABoardTileActor::ApplyHighlightVisual(EBoardHighlightType HighlightType)
+{
+	if (!SpriteComponent) return;
+
+	switch (HighlightType)
+	{
+	case EBoardHighlightType::TileHover:
+		SpriteComponent->SetSpriteColor(TileHoverColor);
+		break;
+
+	case EBoardHighlightType::FriendlyHover:
+		SpriteComponent->SetSpriteColor(FriendlyHoverColor);
+		break;
+
+	case EBoardHighlightType::OpponentHover:
+		SpriteComponent->SetSpriteColor(OpponentHoverColor);
+		break;
+
+	case EBoardHighlightType::SelectedFriendly:
+		SpriteComponent->SetSpriteColor(SelectedHighlightColor);
+		break;
+
+	case EBoardHighlightType::SelectedOpponent:
+		SpriteComponent->SetSpriteColor(OpponentSelectedHighlightColor);
+		break;
+
+	case EBoardHighlightType::LegalMove:
+		SpriteComponent->SetSpriteColor(LegalHighlightColor);
+		break;
+
+	case EBoardHighlightType::AttackTarget:
+		SpriteComponent->SetSpriteColor(AttackHighlightColor);
+		break;
+
+	case EBoardHighlightType::ThreatenedFriendly:
+		SpriteComponent->SetSpriteColor(ThreatenedFriendlyHighlightColor);
+		break;
+
+	case EBoardHighlightType::None:
+	default:
+		ApplyNormalVisual();
+		break;
+	}
 }
