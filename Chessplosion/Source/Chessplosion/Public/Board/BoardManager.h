@@ -20,6 +20,7 @@ class CHESSPLOSION_API ABoardManager : public AActor
 	
 public:
 	ABoardManager();
+	bool ApplyNetworkPosition(const FChessPosition& Position);
 
 	// ***********
 	// BOARD SETUP

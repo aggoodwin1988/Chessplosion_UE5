@@ -29,6 +29,7 @@ void ABoardManager::BeginPlay()
 
 	SpawnVisualBoard();
 
+	if (GetNetMode() == NM_Client) return;
 	if (bSpawnStandardPiecesOnBeginPlay) InitializeStandardStartingPieces();
 
 	// TEST: TEMPORARY KNIGHT
@@ -2493,3 +2494,60 @@ bool ABoardManager::RunBoardStateAudit() const
 	return bIsValid;
 }
 
+
+
+bool ABoardManager::ApplyNetworkPosition(const FChessPosition& Position)
+{
+ if (GetNetMode() != NM_Client || !HasActorBegunPlay() || !bBoardInitialized) return false;
+ if (!Position.HasValidOccupancySize() || !PieceActorClass || !DefaultPieceVisualsDefinition) return false;
+ TSet<int32> IncomingIDs;
+ for (const FChessPieceState& State : Position.Pieces)
+ {
+  if (!State.bIsAlive || !State.Coordinate.IsValidBoardCoordinate() ||
+   State.PieceID == INDEX_NONE || IncomingIDs.Contains(State.PieceID) ||
+   Position.GetPieceIDAt(State.Coordinate) != State.PieceID || !GetDefinitionForPieceType(State.PieceType)) return false;
+  IncomingIDs.Add(State.PieceID);
+ }
+ TArray<int32> ExistingIDs;
+ PieceActorsByID.GetKeys(ExistingIDs);
+ for (int32 ID : ExistingIDs)
+ {
+  if (!IncomingIDs.Contains(ID))
+  {
+   if (AChessPieceActor* Actor = GetPieceActor(ID)) Actor->Destroy();
+   PieceActorsByID.Remove(ID);
+  }
+ }
+ PieceStatesByID.Reset();
+ PieceDefinitionsByID.Reset();
+ for (FBoardTileData& Tile : Tiles)
+ {
+  Tile.OccupyingPieceID = INDEX_NONE;
+  Tile.bIsOccupied = false;
+ }
+ for (const FChessPieceState& State : Position.Pieces)
+ {
+  UChessPieceDefinition* Definition = GetDefinitionForPieceType(State.PieceType);
+  PieceStatesByID.Add(State.PieceID, State);
+  PieceDefinitionsByID.Add(State.PieceID, Definition);
+  InternalSetOccupancy(State.Coordinate, State.PieceID);
+  AChessPieceActor* Actor = GetPieceActor(State.PieceID);
+  if (!IsValid(Actor))
+  {
+   FActorSpawnParameters Params;
+   Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+   Actor = GetWorld()->SpawnActor<AChessPieceActor>(PieceActorClass, BoardToWorld(State.Coordinate), FRotator::ZeroRotator, Params);
+   if (!Actor) return false;
+   Actor->SetReplicates(false);
+   PieceActorsByID.Add(State.PieceID, Actor);
+   Actor->InitializePieceActor(State.PieceID, Definition, DefaultPieceVisualsDefinition, State);
+  }
+  else if (Actor->PieceDefinition != Definition)
+  {
+   // Promotion keeps the piece ID but changes its definition and visuals.
+   Actor->InitializePieceActor(State.PieceID, Definition, DefaultPieceVisualsDefinition, State);
+  }
+  SyncPieceActorToState(State.PieceID);
+ }
+ return RunBoardStateAudit();
+}

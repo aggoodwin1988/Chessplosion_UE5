@@ -15,6 +15,7 @@ custom-width: 80
 | 0.2.0   | 5/11/2026 | Unity -> Unreal Engine 5.7 Conversion |
 | 0.2.1   | 5/18/2026 | Unreal Engine 5.7                     |
 | 0.2.2   | 8/10/2026 | Primary chess mechanics architecture, ownership contracts, coordinate convention, and milestone alignment |
+| 0.2.2 addendum | 10/02/2026 | Host/client multiplayer foundation, verification status, and revised connectivity priority |
 
 ---
 ```toc
@@ -783,6 +784,31 @@ Save systems should avoid serializing:
 - Prevent duplicate input during lifecycle transitions
 - Enforce intended screen orientation
 
+## Multiplayer Systems — 2026-10-02 Addendum
+
+### Immediate target
+
+Multiplayer connectivity takes priority over AI implementation. The next product checkpoint is two packaged Windows builds connecting over the internet from separate households through an invite code and playing standard chess. Android remains the intended product platform. AI difficulty and Chessplosion combat extensions follow later; random matchmaking follows invite-code play.
+
+### Implemented foundation
+
+- Listen-server authority: the host controls White, the second player controls Black, and White moves first.
+- GameMode owns match flow and server validation; BoardManager owns the authoritative live position.
+- AChessNetworkState replicates a logical position snapshot, match result/state, readiness/disconnect flags, selection, available moves and revision.
+- PlayerController routes coordinate requests through reliable server RPCs. GameMode checks the calling player's assigned side, turn, roster membership, readiness, coordinate bounds and expected revision.
+- Clients create local visual boards and reconstruct pieces from authoritative snapshots. They do not independently resolve moves.
+- Shared selection/destination highlights and development status feedback support the initial two-window test.
+- The match waits for two assigned players. A player disconnect prevents further play; reconnect and host migration are not implemented.
+- Standalone local controls remain available. Network opponent inspection and hover polish remain deferred.
+
+### Verified boundary
+
+The editor target builds successfully. Two independent game processes on localhost completed e2-e4, d7-d5, e4xd5 and agreed on the resulting 31-piece board with Black to move. Local board audits passed; wrong-side, stale and invalid-coordinate requests were rejected. These were headless tests, so visual/input acceptance is a separate checklist. Special moves and resignation use existing gameplay code but need dedicated network verification.
+
+Internet discovery/transport integration, invite codes, random matchmaking, packaged cross-household testing, and production connection UI remain pending. Existing checkmate/stalemate detection incorrectly labels its result InternalError; fix result reporting before claiming complete standard-chess multiplayer.
+
+Detailed inventory: [Multiplayer implementation notes](Docs/Multiplayer-Implementation-Notes.md). Test procedure: [Host/client checkpoint](Docs/Multiplayer-First-Test.md).
+
 ## AI Systems
 
 ##### Responsibilities
@@ -998,6 +1024,11 @@ Purpose: Provide long-term player retention through rewards, customization, and 
 
 ### Current Implemented Foundation
 
+- [x] Host/client logical-state replication and server-validated, side-restricted input (2026-10-02)
+- [x] Two-process localhost movement/capture integration test
+- [ ] Visible two-window acceptance and expanded network rules tests
+- [ ] Internet invite-code sessions and packaged cross-household match
+
 - [x] Persistent menu, settings, audio, brightness, and difficulty services
 - [x] Gameplay map startup and Blueprint GameMode/PlayerController assignment
 - [x] Authoritative logical 8×8 board
@@ -1063,7 +1094,8 @@ Replace conventional capture resolution with Chessplosion attacks while preservi
 - Active-match save/load and Android background restoration
 - 50-move rule, threefold repetition, and draw by agreement
 - AI opponent implementation and difficulty tuning
-- Online multiplayer
+- Internet session service and invite codes (priority follow-up to the implemented localhost foundation)
+- Random matchmaking, reconnect, and host migration
 - Match timers
 - Undo/review tools
 - Advanced Android lifecycle handling beyond pause-save safety

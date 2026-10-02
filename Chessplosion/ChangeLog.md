@@ -5,6 +5,39 @@ custom-width: 85
 
 ## [Unreleased]
 
+# Friday 10.02.2026
+
+### Added
+
+- Added AChessNetworkState and FChessNetworkSnapshot for replicated logical board state, turn, match result, readiness, selection and available moves.
+- Added owned PlayerController server RPCs for board interaction and resignation.
+- Added deterministic network side assignment: listen host White, joining player Black; White opens.
+- Added server-side roster, turn, coordinate and stale-revision validation.
+- Added client board reconstruction, capture removal, piece/visual updates, shared selection highlights and development connection/turn status.
+- Added an opt-in, non-Shipping two-process integration test using -ChessNetworkSmoke.
+- Added [implementation notes](Docs/Multiplayer-Implementation-Notes.md) and [manual/integration test instructions](Docs/Multiplayer-First-Test.md).
+
+### Changed
+
+- Deferred match startup until level actors finish BeginPlay.
+- Clients initialize board tiles but receive their piece position from the host.
+- Network matches wait for both assigned players; an assigned player's disconnect freezes play and requires a new session.
+- Standalone input and inspection retain their existing code paths.
+
+### Verified
+
+- UE 5.7 ChessplosionEditor Win64 Development build succeeded.
+- Independent host/client game processes completed e2-e4, d7-d5, e4xd5 on localhost; both reported 31 pieces and successful board audits.
+- Host rejected wrong-side, stale-revision and out-of-bounds requests. Both test processes exited successfully.
+- The automated test used -nullrhi; visible board/input acceptance remains a separate manual check.
+
+### Scope / Follow-up
+
+- Internet service integration, invite codes, matchmaking, reconnect/rematch and packaged cross-household testing remain pending.
+- Existing special-move outcomes are carried by snapshots but were not individually verified in the network smoke test.
+- Existing checkmate/stalemate result reporting currently uses InternalError and needs a separate correction.
+- No art assets or Blueprint/map edits were made for this networking checkpoint.
+
 # Friday 08.28.2026
 ### 🟢 Added
 

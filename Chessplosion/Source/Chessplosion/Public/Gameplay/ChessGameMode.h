@@ -10,6 +10,7 @@
 // Forward Declarations
 class ABoardManager;
 class ABoardTileActor;
+class AChessPlayerController;
 
 /**
  * Owns match flow, turn sequencing, selected-piece state, and high-level
@@ -23,6 +24,17 @@ class CHESSPLOSION_API AChessGameMode : public AGameModeBase
 
 public:
 	AChessGameMode();
+ virtual void PostLogin(APlayerController* NewPlayer) override;
+ virtual void Logout(AController* Exiting) override;
+ bool RequestNetworkInteraction(AChessPlayerController* Player, const FBoardCoordinate& Coordinate, int32 ExpectedRevision);
+ bool RequestNetworkResignation(AChessPlayerController* Player);
+private:
+ UPROPERTY() TArray<TObjectPtr<AChessPlayerController>> NetworkPlayers;
+ bool bNetworkDisconnected = false;
+ bool IsNetworkReady() const;
+ void PublishNetworkSnapshot();
+ void StartDeferredMatch();
+public:
 
 	// ***********************
 	// CONSTRUCTOR / LIFECYCLE

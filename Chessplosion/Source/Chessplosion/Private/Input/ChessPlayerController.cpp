@@ -6,6 +6,13 @@
 #include "Gameplay/ChessGameMode.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
+#include "Gameplay/ChessNetworkState.h"
+#include "Board/BoardManager.h"
+#include "Net/UnrealNetwork.h"
+#include "Engine/Engine.h"
+#if !UE_BUILD_SHIPPING
+void TickChessNetworkSmoke(AChessPlayerController* Player, float DeltaTime);
+#endif
 
 // ***********************
 // CONSTRUCTOR / LIFECYCLE
@@ -27,6 +34,7 @@ AChessPlayerController::AChessPlayerController()
 void AChessPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
+ if (!IsLocalController()) return;
 
 	bShowMouseCursor = true;
 	bEnableClickEvents = true;
@@ -44,6 +52,15 @@ void AChessPlayerController::BeginPlay()
 void AChessPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+ if (!IsLocalController()) return;
+ if (GetNetMode() != NM_Standalone)
+ {
+  UpdateNetworkPresentation();
+#if !UE_BUILD_SHIPPING
+  TickChessNetworkSmoke(this, DeltaTime);
+#endif
+  return;
+ }
 
 	UpdatePersistentHighlights();
 	UpdateHoveredTileHighlight();
@@ -56,6 +73,7 @@ EPlayerColor AChessPlayerController::GetAssignedPlayerColor() const
 
 bool AChessPlayerController::SetAssignedPlayerColor(EPlayerColor NewPlayerColor)
 {
+ if (!HasAuthority()) return false;
 	if (NewPlayerColor != EPlayerColor::White && NewPlayerColor != EPlayerColor::Black)
 	{
 		UE_LOG(
@@ -78,6 +96,12 @@ bool AChessPlayerController::SetAssignedPlayerColor(EPlayerColor NewPlayerColor)
 
 bool AChessPlayerController::RequestResignation()
 {
+ if (GetNetMode() != NM_Standalone)
+ {
+  if (AssignedPlayerColor == EPlayerColor::None) return false;
+  ServerResign();
+  return true; // Submitted; authoritative result arrives through GameState.
+ }
 	if (AssignedPlayerColor != EPlayerColor::White && AssignedPlayerColor != EPlayerColor::Black)
 	{
 		UE_LOG(
@@ -506,6 +530,14 @@ void AChessPlayerController::ClearOpponentInspection()
 
 void AChessPlayerController::HandlePrimaryClick()
 {
+ if (GetNetMode() != NM_Standalone)
+ {
+  const AChessNetworkState* State = GetWorld()->GetGameState<AChessNetworkState>();
+  FBoardCoordinate Coordinate;
+  if (State && State->Snapshot.bReady && State->Snapshot.Position.ActivePlayer == AssignedPlayerColor &&
+   TryGetClickedBoardCoordinate(Coordinate)) ServerInteract(Coordinate, State->Snapshot.Revision);
+  return;
+ }
 	FBoardCoordinate ClickedCoordinate;
 
 	if (!TryGetClickedBoardCoordinate(ClickedCoordinate))
@@ -598,3 +630,68 @@ AChessGameMode* AChessPlayerController::GetChessGameMode() const
 {
 	return Cast<AChessGameMode>(UGameplayStatics::GetGameMode(this));
 }
+
+void AChessPlayerController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+ Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+ DOREPLIFETIME(AChessPlayerController, AssignedPlayerColor);
+}
+
+void AChessPlayerController::ServerInteract_Implementation(FBoardCoordinate Coordinate, int32 ExpectedRevision)
+{
+ if (AChessGameMode* Mode = GetChessGameMode()) Mode->RequestNetworkInteraction(this, Coordinate, ExpectedRevision);
+}
+
+void AChessPlayerController::ServerResign_Implementation()
+{
+ if (AChessGameMode* Mode = GetChessGameMode()) Mode->RequestNetworkResignation(this);
+}
+
+FString AChessPlayerController::GetNetworkStatus() const
+{
+ const AChessNetworkState* State = GetWorld()->GetGameState<AChessNetworkState>();
+ if (!State || State->Snapshot.Revision == 0) return TEXT("Connecting / loading board...");
+ if (State->Snapshot.bDisconnected) return TEXT("Opponent disconnected. Restart the session.");
+ if (State->Snapshot.MatchState == EMatchState::GameOver) return TEXT("Match over");
+ if (!State->Snapshot.bReady) return TEXT("Waiting for second player...");
+ if (AssignedPlayerColor == EPlayerColor::None) return TEXT("Spectating: both player seats are taken.");
+ return FString::Printf(TEXT("You: %s | Turn: %s"),
+  AssignedPlayerColor == EPlayerColor::White ? TEXT("White") : TEXT("Black"),
+  State->Snapshot.Position.ActivePlayer == EPlayerColor::White ? TEXT("White") : TEXT("Black"));
+}
+
+void AChessPlayerController::UpdateNetworkPresentation()
+{
+ const AChessNetworkState* State = GetWorld()->GetGameState<AChessNetworkState>();
+ if (GEngine) GEngine->AddOnScreenDebugMessage(static_cast<uint64>(1000) + GetUniqueID(), 0.1f, FColor::Cyan, GetNetworkStatus());
+ if (!State || State->Snapshot.Revision == 0 || State->Snapshot.Revision == AppliedNetworkRevision) return;
+ ABoardManager* Board = Cast<ABoardManager>(UGameplayStatics::GetActorOfClass(this, ABoardManager::StaticClass()));
+ if (!Board || !Board->HasActorBegunPlay()) return;
+ const FChessNetworkSnapshot& Snapshot = State->Snapshot;
+ if (GetNetMode() == NM_Client && !Board->ApplyNetworkPosition(Snapshot.Position)) return;
+ ClearPersistentHighlights();
+ if (Snapshot.bReady && Snapshot.MatchState == EMatchState::PieceSelected)
+ {
+  if (const FChessPieceState* Selected = Snapshot.Position.FindPieceByID(Snapshot.SelectedPieceID))
+  {
+   if (ABoardTileActor* Tile = Board->GetTileActorAtCoordinate(Selected->Coordinate))
+   {
+    Tile->SetPersistentHighlight(Selected->PlayerColor == AssignedPlayerColor ? EBoardHighlightType::SelectedFriendly : EBoardHighlightType::SelectedOpponent);
+    TrackPersistentHighlightedTile(Tile);
+   }
+   for (const FChessMove& Move : Snapshot.AvailableMoves)
+   {
+    if (ABoardTileActor* Tile = Board->GetTileActorAtCoordinate(Move.To))
+    {
+     Tile->SetPersistentHighlight(Move.IsAttack() ? EBoardHighlightType::AttackTarget : EBoardHighlightType::LegalMove);
+     TrackPersistentHighlightedTile(Tile);
+    }
+   }
+  }
+ }
+ AppliedNetworkRevision = Snapshot.Revision;
+ UE_LOG(LogTemp, Display, TEXT("Chess network: applied revision=%d pieces=%d side=%d turn=%d ready=%d"),
+  AppliedNetworkRevision, Snapshot.Position.Pieces.Num(), static_cast<int32>(AssignedPlayerColor),
+  static_cast<int32>(Snapshot.Position.ActivePlayer), Snapshot.bReady);
+}
+

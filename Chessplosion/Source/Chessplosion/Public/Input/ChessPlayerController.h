@@ -22,6 +22,17 @@ class CHESSPLOSION_API AChessPlayerController : public APlayerController
 
 public:
 	AChessPlayerController();
+ virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+ UFUNCTION(Server, Reliable)
+ void ServerInteract(FBoardCoordinate Coordinate, int32 ExpectedRevision);
+ UFUNCTION(Server, Reliable)
+ void ServerResign();
+ UFUNCTION(BlueprintPure, Category="Chess|Network")
+ FString GetNetworkStatus() const;
+private:
+ int32 AppliedNetworkRevision = 0;
+ void UpdateNetworkPresentation();
+public:
 
 	UFUNCTION(BlueprintPure, Category = "Chess|Player")
 	EPlayerColor GetAssignedPlayerColor() const;
@@ -50,7 +61,7 @@ protected:
 	// The color assigned to this local human player for the current match.
 	// Currently presentation context and does not restrict dev control
 	// of either side.
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Player")
+	UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Player")
 	EPlayerColor AssignedPlayerColor = EPlayerColor::None;
 
 private:

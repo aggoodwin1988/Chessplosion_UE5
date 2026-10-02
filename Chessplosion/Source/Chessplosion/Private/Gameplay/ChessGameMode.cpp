@@ -7,6 +7,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "Board/BoardTileActor.h"
 #include "Rules/ChessRulesEngine.h"
+#include "Gameplay/ChessNetworkState.h"
+#include "TimerManager.h"
 
 // ***********************
 // CONSTRUCTOR / LIFECYCLE
@@ -14,6 +16,7 @@
 
 AChessGameMode::AChessGameMode()
 {
+	GameStateClass = AChessNetworkState::StaticClass();
 	CurrentMatchState = EMatchState::Booting;
 	ActivePlayerColor = EPlayerColor::None;
 	CurrentMatchResult.Reset();
@@ -26,7 +29,7 @@ void AChessGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 
-	StartNewMatch();
+	GetWorldTimerManager().SetTimerForNextTick(this, &AChessGameMode::StartDeferredMatch);
 }
 
 // *************
@@ -71,6 +74,7 @@ bool AChessGameMode::StartNewMatch()
 	ClearSelection();
 
 	SetMatchState(EMatchState::WaitingForInput);
+	PublishNetworkSnapshot();
 
 	UE_LOG(
 		LogTemp,
@@ -84,6 +88,7 @@ bool AChessGameMode::StartNewMatch()
 
 bool AChessGameMode::RestartMatch()
 {
+ if (bNetworkDisconnected) return false;
 	UE_LOG(
 		LogTemp,
 		Display,
@@ -267,6 +272,7 @@ void AChessGameMode::ClearSelection()
 
 bool AChessGameMode::RequestTileInteraction(const FBoardCoordinate& Coordinate)
 {
+ if (!IsNetworkReady()) return false;
 	if (CurrentMatchState == EMatchState::GameOver)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("ChessGameMode: RequestTileInteraction ignored. Match is over."));
@@ -318,6 +324,7 @@ bool AChessGameMode::RequestTileInteraction(const FBoardCoordinate& Coordinate)
 
 bool AChessGameMode::RequestSelectTile(const FBoardCoordinate& Coordinate)
 {
+ if (!IsNetworkReady()) return false;
 	if (CurrentMatchState != EMatchState::WaitingForInput
 		&& CurrentMatchState != EMatchState::PieceSelected)
 	{
@@ -405,6 +412,7 @@ bool AChessGameMode::RequestSelectTile(const FBoardCoordinate& Coordinate)
 
 bool AChessGameMode::RequestMoveToTile(const FBoardCoordinate& Coordinate)
 {
+ if (!IsNetworkReady()) return false;
 	if (CurrentMatchState != EMatchState::PieceSelected)
 	{
 		UE_LOG(
@@ -474,6 +482,7 @@ bool AChessGameMode::RequestMoveToTile(const FBoardCoordinate& Coordinate)
 	SetMatchState(EMatchState::TurnTransition);
 	SwitchTurn();
 	EvaluatePostMoveMatchState();
+	PublishNetworkSnapshot();
 
 	return true;
 }
@@ -564,6 +573,7 @@ bool AChessGameMode::CacheBoardManager()
 
 bool AChessGameMode::AssignPlayerColorsForCurrentMatch()
 {
+ if (GetNetMode() != NM_Standalone) return true;
 	AChessPlayerController* ChessPlayerController = Cast<AChessPlayerController>(UGameplayStatics::GetPlayerController(this, 0));
 
 	if (!IsValid(ChessPlayerController))
@@ -803,6 +813,7 @@ void AChessGameMode::CompleteMatch(const EMatchEndReason EndReason, const EPlaye
 	// cannot transition the match back for WaitingForInput.
 	SetMatchState(EMatchState::GameOver);
 	ClearSelection();
+	PublishNetworkSnapshot();
 
 	UE_LOG(
 		LogTemp,
@@ -865,3 +876,77 @@ bool AChessGameMode::IsUnsetCoordinate(const FBoardCoordinate& Coordinate)
 }
 
 
+
+void AChessGameMode::StartDeferredMatch() { StartNewMatch(); }
+
+bool AChessGameMode::IsNetworkReady() const
+{
+ return GetNetMode() == NM_Standalone || (NetworkPlayers.Num() == 2 && !bNetworkDisconnected);
+}
+
+void AChessGameMode::PublishNetworkSnapshot()
+{
+ if (GetNetMode() == NM_Standalone || !IsValid(BoardManager)) return;
+ AChessNetworkState* State = GetGameState<AChessNetworkState>();
+ if (!State)
+ {
+  UE_LOG(LogTemp, Error, TEXT("Chess network: GameState must inherit AChessNetworkState."));
+  return;
+ }
+ FChessNetworkSnapshot Next;
+ if (!BoardManager->BuildPositionSnapshot(ActivePlayerColor, EnPassantTarget, Next.Position)) return;
+ Next.Revision = State->Snapshot.Revision + 1;
+ Next.MatchState = CurrentMatchState;
+ Next.Result = CurrentMatchResult;
+ Next.bReady = IsNetworkReady() && CurrentMatchState != EMatchState::Booting && CurrentMatchState != EMatchState::Setup;
+ Next.bDisconnected = bNetworkDisconnected;
+ Next.SelectedPieceID = SelectedPieceID;
+ Next.AvailableMoves = CurrentAvailableMoves;
+ State->Snapshot = MoveTemp(Next);
+ State->ForceNetUpdate();
+}
+
+void AChessGameMode::PostLogin(APlayerController* NewPlayer)
+{
+ Super::PostLogin(NewPlayer);
+ AChessPlayerController* Player = Cast<AChessPlayerController>(NewPlayer);
+ if (!Player || GetNetMode() == NM_Standalone) return;
+ if (NetworkPlayers.Num() < 2 && !bNetworkDisconnected)
+ {
+  Player->SetAssignedPlayerColor(NetworkPlayers.IsEmpty() ? EPlayerColor::White : EPlayerColor::Black);
+  NetworkPlayers.Add(Player);
+  Player->ForceNetUpdate();
+ }
+ PublishNetworkSnapshot();
+}
+
+void AChessGameMode::Logout(AController* Exiting)
+{
+ if (AChessPlayerController* Player = Cast<AChessPlayerController>(Exiting))
+ {
+  if (NetworkPlayers.Remove(Player) > 0)
+  {
+   bNetworkDisconnected = true;
+   SetMatchState(EMatchState::GameOver);
+   ClearSelection();
+   PublishNetworkSnapshot();
+  }
+ }
+ Super::Logout(Exiting);
+}
+
+bool AChessGameMode::RequestNetworkInteraction(AChessPlayerController* Player, const FBoardCoordinate& Coordinate, int32 ExpectedRevision)
+{
+ const AChessNetworkState* State = GetGameState<AChessNetworkState>();
+ if (!Player || !State || !State->Snapshot.bReady || !IsNetworkReady() ||
+  !NetworkPlayers.Contains(Player) || Player->GetAssignedPlayerColor() != ActivePlayerColor ||
+  ExpectedRevision != State->Snapshot.Revision || !Coordinate.IsValidBoardCoordinate()) return false;
+ const bool bAccepted = RequestTileInteraction(Coordinate);
+ PublishNetworkSnapshot();
+ return bAccepted;
+}
+
+bool AChessGameMode::RequestNetworkResignation(AChessPlayerController* Player)
+{
+ return Player && IsNetworkReady() && NetworkPlayers.Contains(Player) && Resign(Player->GetAssignedPlayerColor());
+}
