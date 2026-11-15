@@ -10,6 +10,7 @@
 #include "Board/BoardManager.h"
 #include "Net/UnrealNetwork.h"
 #include "Engine/Engine.h"
+#include "ChessAudioManagerSubsystem.h"
 #if !UE_BUILD_SHIPPING
 void TickChessNetworkSmoke(AChessPlayerController* Player, float DeltaTime);
 #endif
@@ -586,6 +587,9 @@ void AChessPlayerController::HandlePrimaryClick()
 	}
 
 	const bool bInteractionAccepted = ChessGameMode->RequestTileInteraction(ClickedCoordinate);
+	if (!bInteractionAccepted)
+		if (auto* Audio = GetGameInstance()->GetSubsystem<UChessAudioManagerSubsystem>())
+			Audio->PlayUISound(Audio->GetActionNotAllowedSound());
 
 	if (bLogClickDebug)
 	{
@@ -669,6 +673,8 @@ void AChessPlayerController::UpdateNetworkPresentation()
  if (!Board || !Board->HasActorBegunPlay()) return;
  const FChessNetworkSnapshot& Snapshot = State->Snapshot;
  if (GetNetMode() == NM_Client && !Board->ApplyNetworkPosition(Snapshot.Position)) return;
+ if (auto* Audio = GetGameInstance()->GetSubsystem<UChessAudioManagerSubsystem>())
+  Audio->PresentNetworkPosition(Snapshot.Position, Snapshot.SelectedPieceID, Snapshot.Result, AssignedPlayerColor);
  ClearPersistentHighlights();
  if (Snapshot.bReady && Snapshot.MatchState == EMatchState::PieceSelected)
  {

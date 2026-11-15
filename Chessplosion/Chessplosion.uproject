@@ -13,6 +13,11 @@
 				"UMG",
 				"DeveloperSettings"
 			]
+		},
+		{
+			"Name": "ChessplosionEditor",
+			"Type": "Editor",
+			"LoadingPhase": "Default"
 		}
 	],
 	"Plugins": [

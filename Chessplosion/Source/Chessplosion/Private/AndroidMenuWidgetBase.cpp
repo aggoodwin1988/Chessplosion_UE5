@@ -31,6 +31,7 @@ UAndroidMenuWidgetBase::UAndroidMenuWidgetBase(const FObjectInitializer& ObjectI
 
 	CurrentMenuWidgetClass = nullptr;
 	bIsTransitionLocked = false;
+	SetIsFocusable(true);
 }
 
 void UAndroidMenuWidgetBase::NativeConstruct()
@@ -77,8 +78,8 @@ float UAndroidMenuWidgetBase::PlayUiSound(USoundBase* SoundFile)
 	}
 
 	AudioManager->PlayUISound(SoundFile);
-
-	return SoundFile->GetDuration();
+	return AudioManager->IsMuted() || AudioManager->GetMasterVolume() <= 0.f || AudioManager->GetUIVolume() <= 0.f
+		? 0.f : FMath::Clamp(SoundFile->GetDuration(), 0.f, 0.35f);
 }
 
 void UAndroidMenuWidgetBase::ToggleMute()

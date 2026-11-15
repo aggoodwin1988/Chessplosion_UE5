@@ -9,6 +9,8 @@
 #include "Rules/ChessRulesEngine.h"
 #include "Gameplay/ChessNetworkState.h"
 #include "TimerManager.h"
+#include "ChessAudioManagerSubsystem.h"
+#include "Engine/GameInstance.h"
 
 // ***********************
 // CONSTRUCTOR / LIFECYCLE
@@ -394,6 +396,7 @@ bool AChessGameMode::RequestSelectTile(const FBoardCoordinate& Coordinate)
 	CurrentAvailableMoves = MoveTemp(GeneratedMoves);
 
 	SetMatchState(EMatchState::PieceSelected);
+	if (GetNetMode() == NM_Standalone) PublishNetworkSnapshot();
 
 	UE_LOG(
 		LogTemp,
@@ -761,7 +764,7 @@ void AChessGameMode::EvaluatePostMoveMatchState()
 
 	if (FChessRulesEngine::IsCheckmate(Position, ActivePlayerColor))
 	{
-		CompleteMatch(EMatchEndReason::InternalError, EPlayerColor::None, EPlayerColor::None);
+		CompleteMatch(EMatchEndReason::Checkmate, GetOppositePlayerColor(ActivePlayerColor), ActivePlayerColor);
 
 		UE_LOG(
 			LogTemp,
@@ -776,7 +779,7 @@ void AChessGameMode::EvaluatePostMoveMatchState()
 
 	if (FChessRulesEngine::IsStalemate(Position, ActivePlayerColor))
 	{
-		CompleteMatch(EMatchEndReason::InternalError, EPlayerColor::None, EPlayerColor::None);
+		CompleteMatch(EMatchEndReason::Stalemate, EPlayerColor::None, EPlayerColor::None);
 
 		UE_LOG(
 			LogTemp,
@@ -886,7 +889,7 @@ bool AChessGameMode::IsNetworkReady() const
 
 void AChessGameMode::PublishNetworkSnapshot()
 {
- if (GetNetMode() == NM_Standalone || !IsValid(BoardManager)) return;
+ if (!IsValid(BoardManager)) return;
  AChessNetworkState* State = GetGameState<AChessNetworkState>();
  if (!State)
  {
@@ -903,6 +906,13 @@ void AChessGameMode::PublishNetworkSnapshot()
  Next.SelectedPieceID = SelectedPieceID;
  Next.AvailableMoves = CurrentAvailableMoves;
  State->Snapshot = MoveTemp(Next);
+ if (GetNetMode() == NM_Standalone)
+ {
+  const auto* Player = Cast<AChessPlayerController>(GetWorld()->GetFirstPlayerController());
+  if (auto* Audio = GetGameInstance()->GetSubsystem<UChessAudioManagerSubsystem>())
+   Audio->PresentNetworkPosition(State->Snapshot.Position, SelectedPieceID, CurrentMatchResult,
+    Player ? Player->GetAssignedPlayerColor() : EPlayerColor::White);
+ }
  State->ForceNetUpdate();
 }
 

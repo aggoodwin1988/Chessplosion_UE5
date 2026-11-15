@@ -13,7 +13,9 @@ public class Chessplosion : ModuleRules
             "Engine",
             "InputCore",
             "EnhancedInput",
-            "Paper2D"
+            "Paper2D",
+            "UMG",
+            "DeveloperSettings"
         });
 
         PrivateDependencyModuleNames.AddRange(new string[]

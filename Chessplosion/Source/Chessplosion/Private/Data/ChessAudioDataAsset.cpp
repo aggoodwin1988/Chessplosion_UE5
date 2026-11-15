@@ -18,14 +18,16 @@ USoundBase* UChessAudioDataAsset::GetRandomSoundFromArray(
 	const FString& DebugContext
 )
 {
-	if (SoundOptions.Num() <= 0)
+	TArray<USoundBase*> Usable;
+	for (USoundBase* Sound : SoundOptions) if (IsValid(Sound)) Usable.Add(Sound);
+	if (Usable.IsEmpty())
 	{
-		UE_LOG(LogTemp, Warning, TEXT("%s has no sound options assigned."), *DebugContext);
+		UE_LOG(LogTemp, Verbose, TEXT("%s has no usable sound options assigned."), *DebugContext);
 		return nullptr;
 	}
 
-	const int32 RandomIndex = FMath::RandRange(0, SoundOptions.Num() - 1);
-	USoundBase* SelectedSound = SoundOptions[RandomIndex];
+	const int32 RandomIndex = FMath::RandRange(0, Usable.Num() - 1);
+	USoundBase* SelectedSound = Usable[RandomIndex];
 
 	if (!SelectedSound)
 	{
@@ -39,7 +41,6 @@ const FChessEntityAudioSet* UChessAudioDataAsset::FindEntityAudioSet(FName Entit
 {
 	if (EntityName.IsNone())
 	{
-		UE_LOG(LogTemp, Warning, TEXT("FindEntityAudioSet called with empty EntityName on '%s'. Falling back to default entity sounds."), *GetName());
 		return &EntitySounds.DefaultEntitySounds;
 	}
 
@@ -48,7 +49,7 @@ const FChessEntityAudioSet* UChessAudioDataAsset::FindEntityAudioSet(FName Entit
 		return FoundSet;
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("No entity audio set found for '%s' on '%s'. Falling back to default entity sounds."), *EntityName.ToString(), *GetName());
+		UE_LOG(LogTemp, Verbose, TEXT("No entity audio set found for '%s' on '%s'. Falling back to default entity sounds."), *EntityName.ToString(), *GetName());
 	return &EntitySounds.DefaultEntitySounds;
 }
 
@@ -280,84 +281,45 @@ USoundBase* UChessAudioDataAsset::GetRandomGameplayMusic() const
 
 bool UChessAudioDataAsset::ValidateAudioDataAsset() const
 {
-	bool bIsValid = true;
-
-	if (!UiSounds.ForwardNavigation)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Validation failed: '%s' missing UI ForwardNavigation sound."), *GetName());
-		bIsValid = false;
-	}
-
-	if (!UiSounds.BackwardNavigation)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Validation failed: '%s' missing UI BackwardNavigation sound."), *GetName());
-		bIsValid = false;
-	}
-
-	if (!UiSounds.ActionNotAllowed)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Validation warning: '%s' missing UI ActionNotAllowed sound."), *GetName());
-	}
-
-	if (EntitySounds.DefaultEntitySounds.SelectSounds.Num() <= 0)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Validation warning: '%s' missing default entity SelectSounds."), *GetName());
-	}
-
-	if (EntitySounds.DefaultEntitySounds.MoveSounds.Num() <= 0)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Validation warning: '%s' missing default entity MoveSounds."), *GetName());
-	}
-
-	if (EntitySounds.DefaultEntitySounds.AttackSounds.Num() <= 0)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Validation warning: '%s' missing default entity AttackSounds."), *GetName());
-	}
-
-	if (EntitySounds.DefaultEntitySounds.DeathSounds.Num() <= 0)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Validation warning: '%s' missing default entity DeathSounds."), *GetName());
-	}
-
-	if (ExplosionSounds.SmallExplosions.Num() <= 0)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Validation warning: '%s' missing SmallExplosions."), *GetName());
-	}
-
-	if (ExplosionSounds.MediumExplosions.Num() <= 0)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Validation warning: '%s' missing MediumExplosions."), *GetName());
-	}
-
-	if (ExplosionSounds.LargeExplosions.Num() <= 0)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Validation warning: '%s' missing LargeExplosions."), *GetName());
-	}
-
-	if (ResultSounds.VictorySounds.Num() <= 0)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Validation warning: '%s' missing VictorySounds."), *GetName());
-	}
-
-	if (ResultSounds.FailureSounds.Num() <= 0)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Validation warning: '%s' missing FailureSounds."), *GetName());
-	}
-
-	if (MusicSounds.MenuMusicOptions.Num() <= 0)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Validation warning: '%s' missing MenuMusicOptions."), *GetName());
-	}
-
-	if (MusicSounds.GameplayMusicOptions.Num() <= 0)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Validation warning: '%s' missing GameplayMusicOptions."), *GetName());
-	}
-
-	if (bIsValid)
-	{
-		UE_LOG(LogTemp, Log, TEXT("ChessAudioDataAsset '%s' validation passed."), *GetName());
-	}
-
-	return bIsValid;
+ bool bValid = true;
+ const auto Require = [&bValid, this](bool bAssigned, const TCHAR* Group)
+ {
+  if (!bAssigned)
+  {
+   UE_LOG(LogTemp, Warning, TEXT("Audio validation failed: %s / %s is missing or contains null entries."), *GetName(), Group);
+   bValid = false;
+  }
+ };
+ const auto ValidArray = [](const TArray<TObjectPtr<USoundBase>>& Sounds)
+ {
+  return !Sounds.IsEmpty() && !Sounds.ContainsByPredicate([](const auto& Sound) { return !IsValid(Sound); });
+ };
+ Require(IsValid(UiSounds.ForwardNavigation), TEXT("UI.ForwardNavigation"));
+ Require(IsValid(UiSounds.BackwardNavigation), TEXT("UI.BackwardNavigation"));
+ Require(IsValid(UiSounds.ActionNotAllowed), TEXT("UI.ActionNotAllowed"));
+ Require(IsValid(UiSounds.Confirm), TEXT("UI.Confirm"));
+ Require(IsValid(UiSounds.Cancel), TEXT("UI.Cancel"));
+ Require(ValidArray(EntitySounds.DefaultEntitySounds.SelectSounds), TEXT("Default.Select"));
+ Require(ValidArray(EntitySounds.DefaultEntitySounds.MoveSounds), TEXT("Default.Move"));
+ Require(ValidArray(EntitySounds.DefaultEntitySounds.AttackSounds), TEXT("Default.Attack"));
+ Require(ValidArray(EntitySounds.DefaultEntitySounds.DeathSounds), TEXT("Default.Death"));
+ Require(ValidArray(MusicSounds.MenuMusicOptions), TEXT("Music.Menu"));
+ Require(ValidArray(MusicSounds.GameplayMusicOptions), TEXT("Music.Gameplay"));
+ Require(ValidArray(ResultSounds.VictorySounds), TEXT("Result.Victory"));
+ Require(ValidArray(ResultSounds.FailureSounds), TEXT("Result.Failure"));
+ Require(ValidArray(ExplosionSounds.SmallExplosions), TEXT("Explosion.Small"));
+ Require(ValidArray(ExplosionSounds.MediumExplosions), TEXT("Explosion.Medium"));
+ Require(ValidArray(ExplosionSounds.LargeExplosions), TEXT("Explosion.Large"));
+ for (const auto& Entry : EntitySounds.EntitySoundsByName)
+ {
+  // Empty per-entity arrays intentionally inherit defaults; null entries are authoring errors.
+  const auto NoNulls = [](const auto& Sounds)
+  {
+   return !Sounds.ContainsByPredicate([](const auto& Sound) { return !IsValid(Sound); });
+  };
+  Require(!Entry.Key.IsNone() && NoNulls(Entry.Value.SelectSounds) && NoNulls(Entry.Value.MoveSounds)
+   && NoNulls(Entry.Value.AttackSounds) && NoNulls(Entry.Value.DeathSounds), *Entry.Key.ToString());
+ }
+ if (bValid) UE_LOG(LogTemp, Log, TEXT("Chess audio validation passed: %s"), *GetName());
+ return bValid;
 }
