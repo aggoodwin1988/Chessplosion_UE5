@@ -31,13 +31,15 @@ public:
 	int32 GetClampedStartingHealth() const;
 
 	// Piece stats
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+
+	// Combat stats use integer half-points: 1 unit = 0.5 displayed points.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats", meta = (ClampMin = "0"))
 	int32 MaxHealth = 1;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats", meta = (ClampMin = "0"))
 	int32 AttackDamage = 1;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats", meta = (ClampMin = "0"))
 	int32 ExplosionDamage = 1;
 
 

@@ -30,11 +30,17 @@ void ABoardManager::BeginPlay()
 	SpawnVisualBoard();
 
 	if (GetNetMode() == NM_Client) return;
-	if (bSpawnStandardPiecesOnBeginPlay) InitializeStandardStartingPieces();
+
+	bool bStartingPiecesInitialized = true;
+
+	if (bSpawnStandardPiecesOnBeginPlay)
+	{
+		bStartingPiecesInitialized = InitializeStandardStartingPieces();
+	}
 
 	// TEST: TEMPORARY KNIGHT
 #if !UE_BUILD_SHIPPING
-	if (bSpawnStandardPiecesOnBeginPlay)
+	if (bSpawnStandardPiecesOnBeginPlay && bStartingPiecesInitialized)
 	{
 		FChessPosition DebugPosition;
 
@@ -426,6 +432,14 @@ bool ABoardManager::BuildPositionSnapshot(
 	{
 		const int32 RegisteredPieceID = PiecePair.Key;
 		const FChessPieceState& PieceState = PiecePair.Value;
+		
+		const bool bUsesCombatHealth = ChessCombat::UsesCombatHealth(PieceState.PieceType);
+
+		const bool bValidAttackDamage = bUsesCombatHealth
+			? PieceState.BaseAttackDamage > 0
+			: PieceState.BaseAttackDamage == 0;
+
+		const bool bCombatStateIsValid = PieceState.CurrentHealth > 0 && bValidAttackDamage;
 
 		const bool bPieceStateIsValid =
 			RegisteredPieceID != INDEX_NONE
@@ -433,7 +447,7 @@ bool ABoardManager::BuildPositionSnapshot(
 			&& PieceState.PieceType != EPieceType::None
 			&& PieceState.PlayerColor != EPlayerColor::None
 			&& PieceState.Coordinate.IsValidBoardCoordinate()
-			&& PieceState.CurrentHealth > 0
+			&& bCombatStateIsValid
 			&& PieceState.bIsAlive;
 
 		if (!bPieceStateIsValid)
@@ -689,6 +703,7 @@ bool ABoardManager::SpawnPiece(
 	NewPieceState.PlayerColor = PlayerColor;
 	NewPieceState.Coordinate = Coordinate;
 	NewPieceState.CurrentHealth = PieceDefinition->GetClampedStartingHealth();
+	NewPieceState.BaseAttackDamage = PieceDefinition->AttackDamage;
 	NewPieceState.bHasMoved = false;
 	NewPieceState.bIsAlive = true;
 
@@ -1208,6 +1223,7 @@ bool ABoardManager::CommitPromotionMove(const FChessMove& Move)
 	MovingPieceState->Coordinate = Move.To;
 	MovingPieceState->PieceType = Move.PromotionPieceType;
 	MovingPieceState->CurrentHealth = PromotionDefinition->GetClampedStartingHealth();
+	MovingPieceState->BaseAttackDamage = PromotionDefinition->AttackDamage;
 	MovingPieceState->bHasMoved = true;
 
 	PieceDefinitionsByID.Add(Move.MovingPieceID, PromotionDefinition);

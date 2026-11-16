@@ -11,6 +11,20 @@ namespace ChessBoardConstants
 	inline constexpr int32 SquareCount = Width * Height;
 }
 
+namespace ChessCombat
+{
+	// Combat values use integer half-points: 1 unit = 0.5 displayed points.
+	inline constexpr int32 UnitsPerPoint = 2;
+
+	inline constexpr bool UsesCombatHealth(const EPieceType PieceType)
+	{
+		return PieceType != EPieceType::None && PieceType != EPieceType::King;
+	}
+
+
+}
+
+
 USTRUCT(BlueprintType)
 struct FBoardCoordinate
 {
@@ -86,6 +100,9 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece")
 	int32 CurrentHealth = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Combat")
+	int32 BaseAttackDamage = 0;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece")
 	bool bHasMoved = false;
@@ -248,6 +265,30 @@ public:
 };
 
 USTRUCT(BlueprintType)
+struct FCombatHitResult
+{
+	GENERATED_BODY()
+
+public:
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat Result")
+	int32 TargetPieceID = INDEX_NONE;
+	
+	// Stored in half-point combat units.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat Result")
+	int32 DamageDealt = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat Result")
+	int32 RemainingHealth = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat Result")
+	bool bDefeated = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat Result")
+	bool bWasGuaranteedCapture = false;
+};
+
+USTRUCT(BlueprintType)
 struct FCombatResult
 {
 	GENERATED_BODY()
@@ -258,17 +299,5 @@ public:
 	int32 AttackerPieceID = INDEX_NONE;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat Result")
-	int32 DefenderPieceID = INDEX_NONE;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat Result")
-	int32 DirectDamageDealt = 0;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat Result")
-	bool bDefenderDefeated = false;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat Result")
-	bool bExplosionTriggered = false;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat Result")
-	TArray<int32> ExplosionAffectedPieceIDs;
+	TArray<FCombatHitResult> Hits;
 };
