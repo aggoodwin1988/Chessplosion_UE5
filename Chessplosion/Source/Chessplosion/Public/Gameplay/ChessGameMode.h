@@ -44,6 +44,10 @@ public:
 
 protected:
 
+	// Ensures the GameState is AChessNetworkState even if a Blueprint subclass
+	// cleared or replaced GameStateClass, before the GameState is spawned.
+	virtual void PreInitializeComponents() override;
+
 	virtual void BeginPlay() override;
 
 public:

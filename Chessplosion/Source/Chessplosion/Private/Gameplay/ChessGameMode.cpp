@@ -30,6 +30,23 @@ AChessGameMode::AChessGameMode()
 	EnPassantTarget = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
 }
 
+void AChessGameMode::PreInitializeComponents()
+{
+	if (GameStateClass == nullptr || !GameStateClass->IsChildOf(AChessNetworkState::StaticClass()))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("ChessGameMode: GameStateClass was %s; using ChessNetworkState. Set it on BP_ChessGameMode to silence this."),
+			GameStateClass ? *GameStateClass->GetName() : TEXT("None")
+		);
+
+		GameStateClass = AChessNetworkState::StaticClass();
+	}
+
+	Super::PreInitializeComponents();
+}
+
 void AChessGameMode::BeginPlay()
 {
 	Super::BeginPlay();
