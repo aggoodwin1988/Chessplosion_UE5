@@ -17,9 +17,12 @@ custom-width: 85
 - `ABoardManager::CommitResolvedPosition()` atomic board update.
 - Runtime `ExplosionDamage` on piece state.
 - `Chessplosion.Rules.Combat` automation test and an off-engine rules test harness.
+- Computer opponent (`FChessAI`): Troop (1-ply, noisy), Leader (2-ply), General (3-ply alpha-beta). Uses the same legal moves and combat simulation as players.
+- GameMode plays the side opposite the local player when a difficulty is selected (difficulty menu or `DefaultComputerDifficulty`); otherwise hot-seat as before.
+- `Chessplosion.Rules.AI` automation test.
 
 ### ⚪ Tested
-- Off-engine harness: 61 combat/rules checks pass (resolver and rules engine compiled with g++).
+- Off-engine harness: 61 combat checks and 25 AI checks pass (rules engine, resolver and AI compiled with g++).
 - Not yet built in Unreal; editor build and PIE verification pending.
 
 # Friday 10.02.2026

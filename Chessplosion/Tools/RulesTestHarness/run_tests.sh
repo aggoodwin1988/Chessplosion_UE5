@@ -6,7 +6,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="$HERE/../../Source/Chessplosion"
 OUT="${TMPDIR:-/tmp}/chessplosion_rules_tests"
-g++ -std=c++20 -Wall -Wno-unused-variable -Wno-unused-function \
+g++ -std=c++20 -Wall -Wno-unused-variable -Wno-unused-function -O2 \
   -I "$HERE/shim" -I "$SRC/Public" -I "$SRC/Public/Core" \
-  -o "$OUT" "$HERE/main.cpp" "$SRC/Private/Rules/ChessRulesEngine.cpp" "$SRC/Private/Rules/ChessCombatResolver.cpp"
+  -o "$OUT" "$HERE/main.cpp" "$SRC/Private/Rules/ChessRulesEngine.cpp" "$SRC/Private/Rules/ChessCombatResolver.cpp" "$SRC/Private/AI/ChessAI.cpp"
 "$OUT"

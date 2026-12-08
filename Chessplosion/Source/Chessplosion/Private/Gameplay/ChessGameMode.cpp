@@ -8,6 +8,8 @@
 #include "Board/BoardTileActor.h"
 #include "Rules/ChessRulesEngine.h"
 #include "Rules/ChessCombatResolver.h"
+#include "AI/ChessAI.h"
+#include "SubSys/ChessGameManagerSubsystem.h"
 #include "Gameplay/ChessNetworkState.h"
 #include "TimerManager.h"
 #include "ChessAudioManagerSubsystem.h"
@@ -41,6 +43,9 @@ void AChessGameMode::BeginPlay()
 
 bool AChessGameMode::StartNewMatch()
 {
+	GetWorldTimerManager().ClearTimer(ComputerMoveTimerHandle);
+	ComputerPlayerColor = EPlayerColor::None;
+	ComputerDifficulty = EDifficultyLevel::None;
 	CurrentMatchResult.Reset();
 	SetMatchState(EMatchState::Setup);
 
@@ -85,6 +90,8 @@ bool AChessGameMode::StartNewMatch()
 		TEXT("ChessGameMode: New match started. ActivePlayer=%d."),
 		static_cast<int32>(ActivePlayerColor)
 	);
+
+	ScheduleComputerMoveIfNeeded();
 
 	return true;
 }
@@ -277,6 +284,12 @@ void AChessGameMode::ClearSelection()
 bool AChessGameMode::RequestTileInteraction(const FBoardCoordinate& Coordinate)
 {
  if (!IsNetworkReady()) return false;
+	if (IsComputerTurn())
+	{
+		UE_LOG(LogTemp, Display, TEXT("ChessGameMode: RequestTileInteraction ignored. Computer is moving."));
+		return false;
+	}
+
 	if (CurrentMatchState == EMatchState::GameOver)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("ChessGameMode: RequestTileInteraction ignored. Match is over."));
@@ -617,6 +630,7 @@ bool AChessGameMode::ExecuteApprovedMove(const FChessMove& Move)
 	SwitchTurn();
 	EvaluatePostMoveMatchState();
 	PublishNetworkSnapshot();
+	ScheduleComputerMoveIfNeeded();
 
 	return true;
 }
@@ -728,6 +742,33 @@ bool AChessGameMode::AssignPlayerColorsForCurrentMatch()
 	if (!ChessPlayerController->SetAssignedPlayerColor(AssignedPlayerColor)) return false;
 
 	const EPlayerColor OpponentPlayerColor = GetOppositePlayerColor(AssignedPlayerColor);
+
+	if (bEnableComputerOpponent)
+	{
+		EDifficultyLevel Difficulty = DefaultComputerDifficulty;
+
+		if (const UGameInstance* GameInstance = GetGameInstance())
+		{
+			if (const UChessGameManagerSubsystem* GameManager = GameInstance->GetSubsystem<UChessGameManagerSubsystem>())
+			{
+				if (GameManager->HasSelectedDifficulty()) Difficulty = GameManager->GetSelectedDifficulty();
+			}
+		}
+
+		if (Difficulty != EDifficultyLevel::None)
+		{
+			ComputerPlayerColor = OpponentPlayerColor;
+			ComputerDifficulty = Difficulty;
+
+			UE_LOG(
+				LogTemp,
+				Display,
+				TEXT("ChessGameMode: Computer opponent plays %s at difficulty %d."),
+				ComputerPlayerColor == EPlayerColor::White ? TEXT("White") : TEXT("Black"),
+				static_cast<int32>(ComputerDifficulty)
+			);
+		}
+	}
 
 	UE_LOG(
 		LogTemp,
@@ -1136,4 +1177,79 @@ bool AChessGameMode::IsFriendlyFireEnabled() const
 const FCombatResult& AChessGameMode::GetLastCombatResult() const
 {
 	return LastCombatResult;
+}
+
+// *****************
+// COMPUTER OPPONENT
+// *****************
+
+bool AChessGameMode::IsComputerTurn() const
+{
+	return ComputerPlayerColor != EPlayerColor::None
+		&& ActivePlayerColor == ComputerPlayerColor
+		&& CurrentMatchState != EMatchState::GameOver;
+}
+
+EPlayerColor AChessGameMode::GetComputerPlayerColor() const
+{
+	return ComputerPlayerColor;
+}
+
+void AChessGameMode::ScheduleComputerMoveIfNeeded()
+{
+	if (!IsComputerTurn() || CurrentMatchState != EMatchState::WaitingForInput) return;
+
+	GetWorldTimerManager().SetTimer(
+		ComputerMoveTimerHandle,
+		this,
+		&AChessGameMode::PerformComputerMove,
+		FMath::Max(0.01f, ComputerMoveDelaySeconds),
+		false
+	);
+}
+
+void AChessGameMode::PerformComputerMove()
+{
+	if (!IsComputerTurn() || CurrentMatchState != EMatchState::WaitingForInput || !CacheBoardManager()) return;
+
+	FChessPosition Position;
+
+	if (!BuildMatchPosition(ActivePlayerColor, EnPassantTarget, Position))
+	{
+		UE_LOG(LogTemp, Error, TEXT("ChessGameMode: Computer move failed. No position snapshot."));
+		return;
+	}
+
+	FChessMove ChosenMove;
+
+	if (!FChessAI::ChooseMove(Position, ComputerDifficulty, FMath::Rand(), ChosenMove))
+	{
+		// No legal move: checkmate/stalemate is already handled by post-move evaluation.
+		UE_LOG(LogTemp, Warning, TEXT("ChessGameMode: Computer found no legal move."));
+		return;
+	}
+
+	// Mirror a human selection so ExecuteApprovedMove's bookkeeping is identical.
+	SelectedPieceID = ChosenMove.MovingPieceID;
+	SelectedPieceCoordinate = ChosenMove.From;
+	SetMatchState(EMatchState::PieceSelected);
+
+	UE_LOG(
+		LogTemp,
+		Display,
+		TEXT("ChessGameMode: Computer plays PieceID=%d (%d,%d)->(%d,%d)."),
+		ChosenMove.MovingPieceID,
+		ChosenMove.From.X,
+		ChosenMove.From.Y,
+		ChosenMove.To.X,
+		ChosenMove.To.Y
+	);
+
+	if (!ExecuteApprovedMove(ChosenMove))
+	{
+		UE_LOG(LogTemp, Error, TEXT("ChessGameMode: Computer move was rejected by the board."));
+		ClearSelection();
+		CompleteMatch(EMatchEndReason::InternalError, EPlayerColor::None, EPlayerColor::None);
+		PublishNetworkSnapshot();
+	}
 }

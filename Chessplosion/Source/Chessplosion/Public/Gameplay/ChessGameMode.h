@@ -129,6 +129,18 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Chess|Combat")
 	FOnChessCombatResolved OnCombatResolved;
 
+	// *****************
+	// COMPUTER OPPONENT
+	// *****************
+
+	// True while the computer is to move; human board input is ignored then.
+	UFUNCTION(BlueprintPure, Category = "Chess|AI")
+	bool IsComputerTurn() const;
+
+	// None when both sides are human (hot-seat) or in network play.
+	UFUNCTION(BlueprintPure, Category = "Chess|AI")
+	EPlayerColor GetComputerPlayerColor() const;
+
 	UFUNCTION(BlueprintPure, Category = "Chess|Rules")
 	const TArray<FChessMove>& GetCurrentAvailableMoves() const;
 
@@ -188,6 +200,27 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Combat")
 	FCombatResult LastCombatResult;
 
+	// Standalone only: when a difficulty is selected (difficulty menu, or the
+	// default below), the side not assigned to the local player is the computer.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Chess|AI")
+	bool bEnableComputerOpponent = true;
+
+	// Used when the difficulty menu has not chosen one. None = hot-seat play.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Chess|AI")
+	EDifficultyLevel DefaultComputerDifficulty = EDifficultyLevel::None;
+
+	// Pause before the computer moves, so the human can follow the game.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Chess|AI", meta = (ClampMin = "0.0"))
+	float ComputerMoveDelaySeconds = 0.6f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|AI")
+	EPlayerColor ComputerPlayerColor = EPlayerColor::None;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|AI")
+	EDifficultyLevel ComputerDifficulty = EDifficultyLevel::None;
+
+	FTimerHandle ComputerMoveTimerHandle;
+
 	// Knight attack variants waiting for the player's landing choice.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Combat")
 	TArray<FChessMove> PendingRicochetMoves;
@@ -201,6 +234,8 @@ private:
 
 	bool CacheBoardManager();
 	bool ExecuteApprovedMove(const FChessMove& Move);
+	void ScheduleComputerMoveIfNeeded();
+	void PerformComputerMove();
 	bool BuildMatchPosition(EPlayerColor PositionActivePlayer, const FBoardCoordinate& PositionEnPassantTarget, FChessPosition& OutPosition) const;
 
 	bool AssignPlayerColorsForCurrentMatch();

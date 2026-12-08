@@ -12,6 +12,7 @@
 using int32 = int32_t; using uint8 = uint8_t; using uint32 = uint32_t;
 #define INDEX_NONE (-1)
 #define MAX_int32 INT32_MAX
+#define MIN_int32 INT32_MIN
 #define USTRUCT(...)
 #define UENUM(...)
 #define UPROPERTY(...)
