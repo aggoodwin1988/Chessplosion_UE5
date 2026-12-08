@@ -53,6 +53,8 @@ Source: ChatGPT chat "Update GDD Plan Work" (Nov 2026), Aaron's design messages 
 - Chain reactions are allowed: a piece killed by a blast also explodes.
 - Damage = the exploding piece's ExplosionDamage (asset value, half-point units). Kings are never damaged.
 
+- Balance (Aaron, Dec 8): chains are controlled by asset values, not code. Suggested ExplosionDamage units: Pawn 0, Knight 1, Bishop 1, Rook 2, Queen 3, King 0. (Default 1 everywhere made one pawn capture chain across a whole rank.)
+
 ## Friendly fire (Aaron, Dec 8)
 - A testing toggle covering every piece's effects, explosions included. Default: enemies only.
 
