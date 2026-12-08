@@ -314,7 +314,7 @@ void AChessPlayerController::UpdatePersistentHighlights()
 	if (InspectedOpponentPieceID != INDEX_NONE) return;
 
 	const bool bShouldDisplaySelection =
-		ChessGameMode->GetCurrentMatchState() == EMatchState::PieceSelected
+		(MatchState == EMatchState::PieceSelected || MatchState == EMatchState::ResolvingCombat)
 		&& ChessGameMode->HasSelectedPiece();
 
 	if (!bShouldDisplaySelection)
@@ -329,7 +329,9 @@ void AChessPlayerController::UpdatePersistentHighlights()
 
 	const bool bPerspectiveChanged = AssignedPlayerColor != HighlightedPerspectiveColor;
 
-	if (bSelectionChanged || bPerspectiveChanged) RefreshPersistentHighlights();
+	const bool bMatchStateChanged = MatchState != HighlightedMatchState;
+
+	if (bSelectionChanged || bPerspectiveChanged || bMatchStateChanged) RefreshPersistentHighlights();
 }
 
 void AChessPlayerController::RefreshPersistentHighlights()
@@ -340,7 +342,10 @@ void AChessPlayerController::RefreshPersistentHighlights()
 
 	if (!IsValid(ChessGameMode)
 		|| !ChessGameMode->HasSelectedPiece()
-		|| ChessGameMode->GetCurrentMatchState() != EMatchState::PieceSelected) return;
+		|| (ChessGameMode->GetCurrentMatchState() != EMatchState::PieceSelected
+			&& ChessGameMode->GetCurrentMatchState() != EMatchState::ResolvingCombat)) return;
+
+	const bool bChoosingRicochet = ChessGameMode->GetCurrentMatchState() == EMatchState::ResolvingCombat;
 
 	const bool bHasValidPerspective =
 		AssignedPlayerColor == EPlayerColor::White
@@ -373,8 +378,9 @@ void AChessPlayerController::RefreshPersistentHighlights()
 
 		if (!IsValid(DestinationTile)) continue;
 
-		const EBoardHighlightType MoveHighlightType =
-			Move.IsAttack() ? EBoardHighlightType::AttackTarget : EBoardHighlightType::LegalMove;
+		const EBoardHighlightType MoveHighlightType = bChoosingRicochet
+			? EBoardHighlightType::RicochetLanding
+			: (Move.IsAttack() ? EBoardHighlightType::AttackTarget : EBoardHighlightType::LegalMove);
 
 		DestinationTile->SetPersistentHighlight(MoveHighlightType);
 
@@ -384,6 +390,8 @@ void AChessPlayerController::RefreshPersistentHighlights()
 	HighlightedSelectedPieceID = ChessGameMode->GetSelectedPieceID();
 
 	HighlightedPerspectiveColor = AssignedPlayerColor;
+
+	HighlightedMatchState = ChessGameMode->GetCurrentMatchState();
 }
 
 void AChessPlayerController::ClearPersistentHighlights()
@@ -397,6 +405,7 @@ void AChessPlayerController::ClearPersistentHighlights()
 
 	HighlightedSelectedPieceID = INDEX_NONE;
 	HighlightedPerspectiveColor = EPlayerColor::None;
+	HighlightedMatchState = EMatchState::Booting;
 }
 
 void AChessPlayerController::TrackPersistentHighlightedTile(ABoardTileActor* TileActor)
@@ -676,7 +685,8 @@ void AChessPlayerController::UpdateNetworkPresentation()
  if (auto* Audio = GetGameInstance()->GetSubsystem<UChessAudioManagerSubsystem>())
   Audio->PresentNetworkPosition(Snapshot.Position, Snapshot.SelectedPieceID, Snapshot.Result, AssignedPlayerColor);
  ClearPersistentHighlights();
- if (Snapshot.bReady && Snapshot.MatchState == EMatchState::PieceSelected)
+ const bool bChoosingRicochet = Snapshot.MatchState == EMatchState::ResolvingCombat;
+ if (Snapshot.bReady && (Snapshot.MatchState == EMatchState::PieceSelected || bChoosingRicochet))
  {
   if (const FChessPieceState* Selected = Snapshot.Position.FindPieceByID(Snapshot.SelectedPieceID))
   {
@@ -689,7 +699,8 @@ void AChessPlayerController::UpdateNetworkPresentation()
    {
     if (ABoardTileActor* Tile = Board->GetTileActorAtCoordinate(Move.To))
     {
-     Tile->SetPersistentHighlight(Move.IsAttack() ? EBoardHighlightType::AttackTarget : EBoardHighlightType::LegalMove);
+     Tile->SetPersistentHighlight(bChoosingRicochet ? EBoardHighlightType::RicochetLanding
+      : (Move.IsAttack() ? EBoardHighlightType::AttackTarget : EBoardHighlightType::LegalMove));
      TrackPersistentHighlightedTile(Tile);
     }
    }

@@ -7,6 +7,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Board/BoardTileActor.h"
 #include "Rules/ChessRulesEngine.h"
+#include "Rules/ChessCombatResolver.h"
 #include "Gameplay/ChessNetworkState.h"
 #include "TimerManager.h"
 #include "ChessAudioManagerSubsystem.h"
@@ -259,6 +260,7 @@ void AChessGameMode::ClearSelection()
 	SelectedPieceID = INDEX_NONE;
 	SelectedPieceCoordinate = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
 	CurrentAvailableMoves.Empty();
+	PendingRicochetMoves.Empty();
 
 	if (CurrentMatchState != EMatchState::GameOver
 		&& CurrentMatchState != EMatchState::Setup
@@ -297,6 +299,11 @@ bool AChessGameMode::RequestTileInteraction(const FBoardCoordinate& Coordinate)
 			Coordinate.Y
 		);
 		return false;
+	}
+
+	if (CurrentMatchState == EMatchState::ResolvingCombat)
+	{
+		return RequestRicochetLanding(Coordinate);
 	}
 
 	if (HasSelectedPiece())
@@ -432,9 +439,14 @@ bool AChessGameMode::RequestMoveToTile(const FBoardCoordinate& Coordinate)
 		return false;
 	}
 
-	const FChessMove* ApprovedMove = FindCurrentMoveToCoordinate(Coordinate);
+	TArray<FChessMove> MatchingMoves;
 
-	if (ApprovedMove == nullptr)
+	for (const FChessMove& CandidateMove : CurrentAvailableMoves)
+	{
+		if (CandidateMove.To == Coordinate) MatchingMoves.Add(CandidateMove);
+	}
+
+	if (MatchingMoves.Num() == 0)
 	{
 		UE_LOG(
 			LogTemp,
@@ -447,9 +459,124 @@ bool AChessGameMode::RequestMoveToTile(const FBoardCoordinate& Coordinate)
 		return false;
 	}
 
+	// Chess-Plosion: a nonlethal Knight attack with several landing squares
+	// asks the player to pick one before anything happens.
+	if (MatchingMoves.Num() > 1)
+	{
+		PendingRicochetMoves = MatchingMoves;
+
+		// Display-only moves so existing highlight code marks the landing squares.
+		CurrentAvailableMoves.Reset();
+
+		for (const FChessMove& PendingMove : PendingRicochetMoves)
+		{
+			FChessMove DisplayMove;
+			DisplayMove.MoveType = EChessMoveType::Move;
+			DisplayMove.From = PendingMove.From;
+			DisplayMove.To = PendingMove.RicochetLanding;
+			DisplayMove.MovingPieceID = PendingMove.MovingPieceID;
+			CurrentAvailableMoves.Add(DisplayMove);
+		}
+
+		SetMatchState(EMatchState::ResolvingCombat);
+		PublishNetworkSnapshot();
+
+		UE_LOG(
+			LogTemp,
+			Display,
+			TEXT("ChessGameMode: Knight ricochet choice required. Options=%d."),
+			PendingRicochetMoves.Num()
+		);
+
+		return true;
+	}
+
+	return ExecuteApprovedMove(MatchingMoves[0]);
+}
+
+bool AChessGameMode::RequestRicochetLanding(const FBoardCoordinate& Coordinate)
+{
+	if (CurrentMatchState != EMatchState::ResolvingCombat)
+	{
+		return false;
+	}
+
+	const FChessMove* ChosenMove = PendingRicochetMoves.FindByPredicate(
+		[&Coordinate](const FChessMove& Move)
+		{
+			return Move.RicochetLanding == Coordinate;
+		}
+	);
+
+	if (ChosenMove == nullptr)
+	{
+		// Any other square cancels the attack and returns to the piece selection.
+		const FBoardCoordinate PieceCoordinate = SelectedPieceCoordinate;
+
+		PendingRicochetMoves.Empty();
+		ClearSelection();
+
+		UE_LOG(LogTemp, Display, TEXT("ChessGameMode: Knight ricochet choice cancelled."));
+
+		const bool bReselected = RequestSelectTile(PieceCoordinate);
+		if (!bReselected) PublishNetworkSnapshot();
+		return bReselected;
+	}
+
+	const FChessMove MoveToExecute = *ChosenMove;
+	PendingRicochetMoves.Empty();
+
+	return ExecuteApprovedMove(MoveToExecute);
+}
+
+bool AChessGameMode::ExecuteApprovedMove(const FChessMove& Move)
+{
+	const FChessMove* ApprovedMove = &Move;
+
+	if (!CacheBoardManager())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("ChessGameMode: ExecuteApprovedMove failed. BoardManager unavailable."));
+		return false;
+	}
+
 	SetMatchState(EMatchState::ExecutingMove);
 
-	const bool bMoveApplied = BoardManager->ApplyValidatedMove(*ApprovedMove);
+	FChessPosition PreMovePosition;
+	const bool bHavePosition = BuildMatchPosition(ActivePlayerColor, EnPassantTarget, PreMovePosition);
+
+	bool bMoveApplied = false;
+
+	if (bHavePosition && FChessCombatResolver::IsCombatMove(PreMovePosition, *ApprovedMove))
+	{
+		SetMatchState(EMatchState::ResolvingCombat);
+
+		FChessPosition ResolvedPosition;
+		FCombatResult CombatResult;
+
+		bMoveApplied = FChessCombatResolver::ResolveAction(PreMovePosition, *ApprovedMove, ResolvedPosition, CombatResult)
+			&& BoardManager->CommitResolvedPosition(ResolvedPosition);
+
+		if (bMoveApplied)
+		{
+			LastCombatResult = CombatResult;
+
+			UE_LOG(
+				LogTemp,
+				Display,
+				TEXT("ChessGameMode: Combat resolved. Hits=%d Defeated=%d Explosions=%d Ricochet=%s."),
+				CombatResult.Hits.Num(),
+				CombatResult.DefeatedPieceIDs.Num(),
+				CombatResult.Explosions.Num(),
+				CombatResult.bAttackerRicocheted ? TEXT("true") : TEXT("false")
+			);
+
+			OnCombatResolved.Broadcast(CombatResult);
+		}
+	}
+	else
+	{
+		bMoveApplied = BoardManager->ApplyValidatedMove(*ApprovedMove);
+	}
 
 	if (!bMoveApplied)
 	{
@@ -462,7 +589,11 @@ bool AChessGameMode::RequestMoveToTile(const FBoardCoordinate& Coordinate)
 			ApprovedMove->To.Y
 		);
 
-		SetMatchState(EMatchState::PieceSelected);
+		// Regenerate real moves for the selection (the cached list may hold
+		// display-only ricochet entries).
+		const FBoardCoordinate PieceCoordinate = SelectedPieceCoordinate;
+		ClearSelection();
+		RequestSelectTile(PieceCoordinate);
 		return false;
 	}
 
@@ -524,7 +655,7 @@ bool AChessGameMode::GetInspectionAttackMoves(const FBoardCoordinate& Coordinate
 	// Inspection evaluates the selected piece as though its color
 	// were active, w/o changing the real match turn.
 	// En passant is intentionally excluded from this local preview.
-	const bool bBuiltPosition = BoardManager->BuildPositionSnapshot(
+	const bool bBuiltPosition = BuildMatchPosition(
 		InspectedPieceState.PlayerColor,
 		FBoardCoordinate(INDEX_NONE, INDEX_NONE),
 		InspectionPosition
@@ -647,7 +778,7 @@ bool AChessGameMode::GenerateMovesForPieceID(int32 PieceID, TArray<FChessMove>& 
 
 	FChessPosition Position;
 
-	const bool bSnapshotBuilt = BoardManager->BuildPositionSnapshot(
+	const bool bSnapshotBuilt = BuildMatchPosition(
 		ActivePlayerColor,
 		EnPassantTarget,
 		Position
@@ -748,7 +879,7 @@ void AChessGameMode::EvaluatePostMoveMatchState()
 
 	FChessPosition Position;
 
-	const bool bSnapshotBuilt = BoardManager->BuildPositionSnapshot(
+	const bool bSnapshotBuilt = BuildMatchPosition(
 		ActivePlayerColor,
 		EnPassantTarget,
 		Position
@@ -897,7 +1028,7 @@ void AChessGameMode::PublishNetworkSnapshot()
   return;
  }
  FChessNetworkSnapshot Next;
- if (!BoardManager->BuildPositionSnapshot(ActivePlayerColor, EnPassantTarget, Next.Position)) return;
+ if (!BuildMatchPosition(ActivePlayerColor, EnPassantTarget, Next.Position)) return;
  Next.Revision = State->Snapshot.Revision + 1;
  Next.MatchState = CurrentMatchState;
  Next.Result = CurrentMatchResult;
@@ -959,4 +1090,50 @@ bool AChessGameMode::RequestNetworkInteraction(AChessPlayerController* Player, c
 bool AChessGameMode::RequestNetworkResignation(AChessPlayerController* Player)
 {
  return Player && IsNetworkReady() && NetworkPlayers.Contains(Player) && Resign(Player->GetAssignedPlayerColor());
+}
+
+// *************
+// MATCH RULESET
+// *************
+
+bool AChessGameMode::BuildMatchPosition(
+	const EPlayerColor PositionActivePlayer,
+	const FBoardCoordinate& PositionEnPassantTarget,
+	FChessPosition& OutPosition) const
+{
+	if (!IsValid(BoardManager)
+		|| !BoardManager->BuildPositionSnapshot(PositionActivePlayer, PositionEnPassantTarget, OutPosition))
+	{
+		return false;
+	}
+
+	OutPosition.Ruleset = MatchRuleset;
+	OutPosition.bFriendlyFire = bFriendlyFire;
+
+	return true;
+}
+
+void AChessGameMode::SetMatchRuleset(const EChessRuleset NewRuleset)
+{
+	MatchRuleset = NewRuleset;
+}
+
+EChessRuleset AChessGameMode::GetMatchRuleset() const
+{
+	return MatchRuleset;
+}
+
+void AChessGameMode::SetFriendlyFireEnabled(const bool bEnabled)
+{
+	bFriendlyFire = bEnabled;
+}
+
+bool AChessGameMode::IsFriendlyFireEnabled() const
+{
+	return bFriendlyFire;
+}
+
+const FCombatResult& AChessGameMode::GetLastCombatResult() const
+{
+	return LastCombatResult;
 }

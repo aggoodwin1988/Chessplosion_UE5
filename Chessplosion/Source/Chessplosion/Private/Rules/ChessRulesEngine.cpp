@@ -1,4 +1,5 @@
 #include "Rules/ChessRulesEngine.h"
+#include "Rules/ChessCombatResolver.h"
 
 namespace ChessRulesPrivate
 {
@@ -356,6 +357,32 @@ namespace ChessRulesPrivate
 					&& Position.GetPieceIDAt(TwoStepsForward) == INDEX_NONE)
 				{
 					AddQuietMove(MovingPiece, TwoStepsForward, OutMoves);
+				}
+			}
+		}
+
+		// Chess-Plosion: pawns may also attack the enemy piece directly ahead.
+		// Damage scales with column size; Kings are never attacked this way.
+		if (Position.IsChessplosion())
+		{
+			int32 ForwardTargetID = INDEX_NONE;
+
+			if (IsEnemyPieceAtCoordinate(Position, MovingPiece, OneStepForward, ForwardTargetID))
+			{
+				if (IsPawnPromotionRank(MovingPiece.PlayerColor, OneStepForward.Y))
+				{
+					AddPromotionMove(
+						MovingPiece,
+						OneStepForward,
+						EChessMoveType::PromotionAttack,
+						ForwardTargetID,
+						EPieceType::Queen,
+						OutMoves
+					);
+				}
+				else
+				{
+					AddAttackMove(MovingPiece, OneStepForward, ForwardTargetID, OutMoves);
 				}
 			}
 		}
@@ -1289,15 +1316,41 @@ bool FChessRulesEngine::GenerateLegalMovesForPiece(
 
 	if (!GeneratePseudoLegalMovesForPiece(Position, PieceID, PseudoLegalMoves)) return false;
 
+	// Chess-Plosion: a nonlethal Knight attack becomes one move per landing square.
+	if (Position.IsChessplosion() && MovingPiece->PieceType == EPieceType::Knight)
+	{
+		TArray<FChessMove> ExpandedMoves;
+		ExpandedMoves.Reserve(PseudoLegalMoves.Num());
+
+		for (const FChessMove& CandidateMove : PseudoLegalMoves)
+		{
+			if (CandidateMove.MoveType != EChessMoveType::Attack
+				|| FChessCombatResolver::WouldDefeatTarget(Position, CandidateMove))
+			{
+				ExpandedMoves.Add(CandidateMove);
+				continue;
+			}
+
+			TArray<FKnightRicochetCandidate> Candidates;
+			FChessCombatResolver::GetKnightRicochetCandidates(Position, CandidateMove, Candidates);
+
+			for (const FKnightRicochetCandidate& Candidate : Candidates)
+			{
+				FChessMove LandingMove = CandidateMove;
+				LandingMove.RicochetLanding = Candidate.Coordinate;
+				LandingMove.RicochetTier = Candidate.Tier;
+				ExpandedMoves.Add(LandingMove);
+			}
+		}
+
+		PseudoLegalMoves = MoveTemp(ExpandedMoves);
+	}
+
 	for (const FChessMove& CandidateMove : PseudoLegalMoves)
 	{
 		FChessPosition SimulatedPosition;
 
-		if (!ChessRulesPrivate::ApplyMoveToPositionForSimulation(
-			Position,
-			CandidateMove,
-			SimulatedPosition
-		)) continue;
+		if (!SimulateMove(Position, CandidateMove, SimulatedPosition)) continue;
 
 		if (!IsKingInCheck(SimulatedPosition, MovingPiece->PlayerColor))
 		{
@@ -1305,7 +1358,47 @@ bool FChessRulesEngine::GenerateLegalMovesForPiece(
 		}
 	}
 
+	// Knight landings: offer only the best (lowest) tier that is still King-safe,
+	// separately for each attacked target.
+	if (Position.IsChessplosion() && MovingPiece->PieceType == EPieceType::Knight)
+	{
+		TMap<int32, int32> BestTierByTarget;
+
+		for (const FChessMove& Move : OutMoves)
+		{
+			if (!Move.HasRicochetLanding()) continue;
+
+			int32& BestTier = BestTierByTarget.FindOrAdd(Move.TargetPieceID, MAX_int32);
+			BestTier = FMath::Min(BestTier, Move.RicochetTier);
+		}
+
+		OutMoves.RemoveAll(
+			[&BestTierByTarget](const FChessMove& Move)
+			{
+				if (!Move.HasRicochetLanding()) return false;
+
+				const int32* BestTier = BestTierByTarget.Find(Move.TargetPieceID);
+				return BestTier == nullptr || Move.RicochetTier != *BestTier;
+			}
+		);
+	}
+
 	return true;
+}
+
+bool FChessRulesEngine::SimulateMove(
+	const FChessPosition& Position,
+	const FChessMove& Move,
+	FChessPosition& OutPosition
+)
+{
+	if (FChessCombatResolver::IsCombatMove(Position, Move))
+	{
+		FCombatResult IgnoredResult;
+		return FChessCombatResolver::ResolveAction(Position, Move, OutPosition, IgnoredResult);
+	}
+
+	return ChessRulesPrivate::ApplyMoveToPositionForSimulation(Position, Move, OutPosition);
 }
 
 bool FChessRulesEngine::GenerateAllLegalMovesForPlayer(const FChessPosition& Position, EPlayerColor PlayerColor, TArray<FChessMove>& OutMoves)

@@ -122,6 +122,11 @@ protected:
 	FLinearColor ThreatenedFriendlyHighlightColor =
 		FLinearColor(1.0f, 0.62f, 0.72f, 1.0f);
 
+	// Chess-Plosion: squares a Knight can land on after a nonlethal attack.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tile|Visual")
+	FLinearColor RicochetLandingHighlightColor =
+		FLinearColor(1.0f, 0.78f, 0.25f, 1.0f);
+
 	void RefreshHighlightVisual();
 
 	void ApplyHighlightVisual(EBoardHighlightType HighlightType);

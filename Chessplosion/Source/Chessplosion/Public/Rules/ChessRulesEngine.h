@@ -24,6 +24,14 @@ public:
 		TArray<FChessMove>& OutMoves
 	);
 
+	// Applies Move to a copy of Position. Uses Chess-Plosion combat resolution
+	// for attacks when Position.Ruleset is Chessplosion.
+	static bool SimulateMove(
+		const FChessPosition& Position,
+		const FChessMove& Move,
+		FChessPosition& OutPosition
+	);
+
 	static bool IsSquareAttacked(
 		const FChessPosition& Position,
 		const FBoardCoordinate& TargetCoordinate,

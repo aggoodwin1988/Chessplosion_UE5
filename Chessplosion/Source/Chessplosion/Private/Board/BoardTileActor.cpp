@@ -197,6 +197,10 @@ void ABoardTileActor::ApplyHighlightVisual(EBoardHighlightType HighlightType)
 		SpriteComponent->SetSpriteColor(ThreatenedFriendlyHighlightColor);
 		break;
 
+	case EBoardHighlightType::RicochetLanding:
+		SpriteComponent->SetSpriteColor(RicochetLandingHighlightColor);
+		break;
+
 	case EBoardHighlightType::None:
 	default:
 		ApplyNormalVisual();

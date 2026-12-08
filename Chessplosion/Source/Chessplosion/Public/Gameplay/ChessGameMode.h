@@ -12,6 +12,8 @@ class ABoardManager;
 class ABoardTileActor;
 class AChessPlayerController;
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnChessCombatResolved, const FCombatResult&, CombatResult);
+
 /**
  * Owns match flow, turn sequencing, selected-piece state, and high-level
  * requests b/w input, rules, and the board manager.
@@ -96,6 +98,37 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Chess|Input")
 	bool RequestMoveToTile(const FBoardCoordinate& Coordinate);
 
+	// Chess-Plosion: picks the landing square while a Knight ricochet choice is
+	// pending (match state ResolvingCombat). Any other square cancels the attack.
+	UFUNCTION(BlueprintCallable, Category = "Chess|Input")
+	bool RequestRicochetLanding(const FBoardCoordinate& Coordinate);
+
+	// *******
+	// RULESET
+	// *******
+
+	// Takes effect from the next move generated.
+	UFUNCTION(BlueprintCallable, Category = "Chess|Rules")
+	void SetMatchRuleset(EChessRuleset NewRuleset);
+
+	UFUNCTION(BlueprintPure, Category = "Chess|Rules")
+	EChessRuleset GetMatchRuleset() const;
+
+	// Testing toggle: Rook piercing and explosions also hit the acting player's pieces.
+	UFUNCTION(BlueprintCallable, Category = "Chess|Rules")
+	void SetFriendlyFireEnabled(bool bEnabled);
+
+	UFUNCTION(BlueprintPure, Category = "Chess|Rules")
+	bool IsFriendlyFireEnabled() const;
+
+	UFUNCTION(BlueprintPure, Category = "Chess|Combat")
+	const FCombatResult& GetLastCombatResult() const;
+
+	// Fires after a Chess-Plosion attack has been committed to the board, before
+	// the turn switches. Presentation (VFX, audio, UI) should listen here.
+	UPROPERTY(BlueprintAssignable, Category = "Chess|Combat")
+	FOnChessCombatResolved OnCombatResolved;
+
 	UFUNCTION(BlueprintPure, Category = "Chess|Rules")
 	const TArray<FChessMove>& GetCurrentAvailableMoves() const;
 
@@ -146,6 +179,19 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Moves")
 	FBoardCoordinate EnPassantTarget = FBoardCoordinate(INDEX_NONE, INDEX_NONE);
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Chess|Rules")
+	EChessRuleset MatchRuleset = EChessRuleset::Chessplosion;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Chess|Rules")
+	bool bFriendlyFire = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Combat")
+	FCombatResult LastCombatResult;
+
+	// Knight attack variants waiting for the player's landing choice.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess|Combat")
+	TArray<FChessMove> PendingRicochetMoves;
+
 
 private:
 	
@@ -154,6 +200,8 @@ private:
 	// **********************
 
 	bool CacheBoardManager();
+	bool ExecuteApprovedMove(const FChessMove& Move);
+	bool BuildMatchPosition(EPlayerColor PositionActivePlayer, const FBoardCoordinate& PositionEnPassantTarget, FChessPosition& OutPosition) const;
 
 	bool AssignPlayerColorsForCurrentMatch();
 

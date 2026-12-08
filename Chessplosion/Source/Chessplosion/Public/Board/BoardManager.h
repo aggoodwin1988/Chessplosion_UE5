@@ -22,6 +22,11 @@ public:
 	ABoardManager();
 	bool ApplyNetworkPosition(const FChessPosition& Position);
 
+	// Server/standalone: replaces piece state with the result of a resolved
+	// Chess-Plosion action. Every surviving piece must already exist; missing
+	// pieces are removed. Validated fully before anything changes.
+	bool CommitResolvedPosition(const FChessPosition& Position);
+
 	// ***********
 	// BOARD SETUP
 	// ***********

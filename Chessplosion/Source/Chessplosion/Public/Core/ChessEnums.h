@@ -73,7 +73,26 @@ enum class EBoardHighlightType : uint8
 	SelectedOpponent	UMETA(DisplayName = "Selected Opponent"),
 	LegalMove			UMETA(DisplayName = "Legal Move"),
 	AttackTarget		UMETA(DisplayName = "Attack Target"),
+	RicochetLanding		UMETA(DisplayName = "Ricochet Landing"),
 	ThreatenedFriendly	UMETA(DisplayName = "Threatened Friendly")
+};
+
+// Selects how attacks resolve. Standard keeps classic capture rules; Chessplosion
+// applies health, ricochets, Rook piercing, pawn columns, and explosions.
+UENUM(BlueprintType)
+enum class EChessRuleset : uint8
+{
+	Standard		UMETA(DisplayName = "Standard Chess"),
+	Chessplosion	UMETA(DisplayName = "Chess-Plosion")
+};
+
+UENUM(BlueprintType)
+enum class ECombatHitSource : uint8
+{
+	DirectAttack	UMETA(DisplayName = "Direct Attack"),
+	RookPierce		UMETA(DisplayName = "Rook Pierce"),
+	KnightLanding	UMETA(DisplayName = "Knight Landing"),
+	Explosion		UMETA(DisplayName = "Explosion")
 };
 
 UENUM(BlueprintType)

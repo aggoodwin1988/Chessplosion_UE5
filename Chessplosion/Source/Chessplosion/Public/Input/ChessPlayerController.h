@@ -74,6 +74,8 @@ private:
 
 	EPlayerColor HighlightedPerspectiveColor = EPlayerColor::None;
 
+	EMatchState HighlightedMatchState = EMatchState::Booting;
+
 	int32 InspectedOpponentPieceID = INDEX_NONE;
 
 	FBoardCoordinate InspectedOpponentCoordinate = FBoardCoordinate(INDEX_NONE, INDEX_NONE);

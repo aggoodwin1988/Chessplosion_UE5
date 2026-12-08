@@ -704,6 +704,7 @@ bool ABoardManager::SpawnPiece(
 	NewPieceState.Coordinate = Coordinate;
 	NewPieceState.CurrentHealth = PieceDefinition->GetClampedStartingHealth();
 	NewPieceState.BaseAttackDamage = PieceDefinition->AttackDamage;
+	NewPieceState.ExplosionDamage = PieceDefinition->ExplosionDamage;
 	NewPieceState.bHasMoved = false;
 	NewPieceState.bIsAlive = true;
 
@@ -1224,6 +1225,7 @@ bool ABoardManager::CommitPromotionMove(const FChessMove& Move)
 	MovingPieceState->PieceType = Move.PromotionPieceType;
 	MovingPieceState->CurrentHealth = PromotionDefinition->GetClampedStartingHealth();
 	MovingPieceState->BaseAttackDamage = PromotionDefinition->AttackDamage;
+	MovingPieceState->ExplosionDamage = PromotionDefinition->ExplosionDamage;
 	MovingPieceState->bHasMoved = true;
 
 	PieceDefinitionsByID.Add(Move.MovingPieceID, PromotionDefinition);
@@ -2511,6 +2513,106 @@ bool ABoardManager::RunBoardStateAudit() const
 }
 
 
+
+bool ABoardManager::CommitResolvedPosition(const FChessPosition& Position)
+{
+	if (GetNetMode() == NM_Client || !bBoardInitialized || !Position.HasValidOccupancySize())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitResolvedPosition failed. Board or position unavailable."));
+		return false;
+	}
+
+	// Validate everything before mutating: every surviving piece must already
+	// exist, appear once, and match the incoming occupancy.
+	TSet<int32> IncomingIDs;
+
+	for (const FChessPieceState& State : Position.Pieces)
+	{
+		if (!State.bIsAlive
+			|| State.PieceID == INDEX_NONE
+			|| !State.Coordinate.IsValidBoardCoordinate()
+			|| IncomingIDs.Contains(State.PieceID)
+			|| !PieceStatesByID.Contains(State.PieceID)
+			|| Position.GetPieceIDAt(State.Coordinate) != State.PieceID
+			|| GetDefinitionForPieceType(State.PieceType) == nullptr)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("BoardManager: CommitResolvedPosition rejected. PieceID=%d is invalid or unknown."),
+				State.PieceID
+			);
+			return false;
+		}
+
+		IncomingIDs.Add(State.PieceID);
+	}
+
+	for (int32 SquareIndex = 0; SquareIndex < Position.OccupancyBySquare.Num(); ++SquareIndex)
+	{
+		const int32 OccupantID = Position.OccupancyBySquare[SquareIndex];
+
+		if (OccupantID != INDEX_NONE && !IncomingIDs.Contains(OccupantID))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("BoardManager: CommitResolvedPosition rejected. Occupancy names a missing piece."));
+			return false;
+		}
+	}
+
+	// Remove defeated pieces.
+	TArray<int32> ExistingIDs;
+	PieceStatesByID.GetKeys(ExistingIDs);
+
+	for (const int32 PieceID : ExistingIDs)
+	{
+		if (!IncomingIDs.Contains(PieceID))
+		{
+			DestroyAndUnregisterPieceOnly(PieceID);
+		}
+	}
+
+	for (FBoardTileData& Tile : Tiles)
+	{
+		Tile.OccupyingPieceID = INDEX_NONE;
+		Tile.bIsOccupied = false;
+	}
+
+	// Update survivors, applying definition stats to promoted pieces.
+	for (const FChessPieceState& Incoming : Position.Pieces)
+	{
+		FChessPieceState& Current = PieceStatesByID.FindChecked(Incoming.PieceID);
+		const bool bTypeChanged = Current.PieceType != Incoming.PieceType;
+
+		Current = Incoming;
+
+		if (bTypeChanged)
+		{
+			UChessPieceDefinition* NewDefinition = GetDefinitionForPieceType(Incoming.PieceType);
+
+			Current.CurrentHealth = NewDefinition->GetClampedStartingHealth();
+			Current.BaseAttackDamage = NewDefinition->AttackDamage;
+			Current.ExplosionDamage = NewDefinition->ExplosionDamage;
+
+			PieceDefinitionsByID.Add(Incoming.PieceID, NewDefinition);
+
+			if (AChessPieceActor* Actor = GetPieceActor(Incoming.PieceID))
+			{
+				Actor->InitializePieceActor(Incoming.PieceID, NewDefinition, DefaultPieceVisualsDefinition, Current);
+			}
+		}
+
+		InternalSetOccupancy(Current.Coordinate, Current.PieceID);
+	}
+
+	for (const FChessPieceState& Incoming : Position.Pieces)
+	{
+		SyncPieceActorToState(Incoming.PieceID);
+	}
+
+	ValidateBoardState();
+
+	return RunBoardStateAudit();
+}
 
 bool ABoardManager::ApplyNetworkPosition(const FChessPosition& Position)
 {

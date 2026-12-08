@@ -5,6 +5,23 @@ custom-width: 85
 
 ## [Unreleased]
 
+# Tuesday 12.08.2026
+
+### 🟢 Added
+- Chess-Plosion ruleset (`EChessRuleset`), selectable on the GameMode; Standard chess is unchanged.
+- Full combat resolution: direct damage, Bishop/Rook/Pawn ricochets, Knight landing choice by tier, Rook piercing, pawn-column attack and armor, capture explosions with chain reactions, friendly-fire toggle.
+- Pawn forward attacks in Chess-Plosion mode.
+- Combat-aware legal move filtering, check, checkmate, and stalemate.
+- `ResolvingCombat` landing-choice step for Knights, with a Ricochet Landing tile highlight.
+- `OnCombatResolved` event and `GetLastCombatResult()` for presentation.
+- `ABoardManager::CommitResolvedPosition()` atomic board update.
+- Runtime `ExplosionDamage` on piece state.
+- `Chessplosion.Rules.Combat` automation test and an off-engine rules test harness.
+
+### ⚪ Tested
+- Off-engine harness: 61 combat/rules checks pass (resolver and rules engine compiled with g++).
+- Not yet built in Unreal; editor build and PIE verification pending.
+
 # Friday 10.02.2026
 
 ### Added
